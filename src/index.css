@@ -4,25 +4,68 @@
 
 @layer base {
   html {
-    font-family: 'Pretendard', 'Malgun Gothic', '맑은 고딕', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Malgun Gothic', '맑은 고딕', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14px;
+    color: #1e293b;
+    background-color: #f3f5f8;
+  }
+
+  html.text-scale-lg {
+    font-size: 16px;
   }
 }
 
-/* Custom scrollbar for data tables */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
+/* Official grid table helper */
+.gov-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.gov-table th {
+  background-color: #e9eff6;
+  color: #1b365d;
+  font-weight: 700;
+  border: 1px solid #cbd5e1;
+}
+.gov-table td {
+  border: 1px solid #cbd5e1;
+}
+.gov-table tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+.gov-table tbody tr:hover {
+  background-color: #eef5fc;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 ::-webkit-scrollbar-track {
   background: #f1f5f9;
 }
-
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 4px;
+  border-radius: 2px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    width: 100% !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
 }

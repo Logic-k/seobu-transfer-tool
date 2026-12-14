@@ -30,7 +30,26 @@ export type TabId =
   | 'calculator'
   | 'auditor'
   | 'forms'
-  | 'resources';
+  | 'resources'
+  | 'localAi';
+
+export type TextScale = 'normal' | 'large';
+
+export type LocalAiProvider = 'ollama' | 'openai_compatible';
+
+export interface LocalAiConfig {
+  enabled: boolean;
+  provider: LocalAiProvider;
+  baseUrl: string;
+  model: string;
+}
+
+export interface ToastMessage {
+  id: string;
+  type: 'success' | 'error' | 'info';
+  text: string;
+  canOpenDownloads?: boolean;
+}
 
 export interface SchoolRecord {
   id: string;
@@ -58,13 +77,26 @@ export interface KindergartenRecord {
   statusNote?: string;
 }
 
+export interface AnnexSchoolEntry {
+  id: string;
+  annex: '별표1' | '별표2' | '별표4' | '별표5' | '별표6' | '별표7';
+  office: EducationOffice;
+  grade: GradeLevel;
+  group?: '1군' | '2군' | '3군';
+  name: string;
+  schoolType?: '초등' | '단설유치원' | '병설유치원' | '특수학교' | '중학교' | '고등학교';
+  hasSpecialClass?: boolean;
+  note?: string;
+}
+
 export interface RegulationArticle {
   id: string;
   source: '인사관리기준' | '인사관리세부기준' | '서류작성요령';
+  pdfRef: string;
   chapter: string;
   articleNo: string;
   title: string;
-  roles: (TeacherRole | '공통' | '교감')[];
+  roles: (TeacherRole | '공통' | '교감' | '교장')[];
   summary: string;
   content: string;
   keyRules: string[];
@@ -99,18 +131,27 @@ export type BonusCategoryKey =
   | 'health_large_school'
   | 'health_infectious'
   | 'health_society'
+  | 'health_research_perf'
+  | 'health_new_school'
   | 'nutrition_new_facility'
   | 'nutrition_modern'
   | 'nutrition_shared'
   | 'nutrition_2_3_meals'
   | 'nutrition_direct_switch'
   | 'nutrition_kinder_incl'
+  | 'nutrition_dispatch'
+  | 'nutrition_ra_deferred_legacy'
   | 'librarian_large'
   | 'librarian_reading_env'
+  | 'librarian_new_school'
+  | 'librarian_research_school'
   | 'kinder_single_center'
   | 'kinder_inclusive'
   | 'kinder_single_class'
-  | 'kinder_class_reduction';
+  | 'kinder_class_reduction'
+  | 'kinder_dispatch'
+  | 'kinder_new_school'
+  | 'kinder_opening_prep';
 
 export interface BonusInputItem {
   id: string;
@@ -221,6 +262,7 @@ export interface ScheduleItem {
 
 export interface FormGuideItem {
   formNo: string;
+  pdfRef?: string;
   title: string;
   targetRole: string;
   submitMethod: '사송(인편)' | 'K-에듀파인 전자공문' | '교육행정데이터통합관리' | '학교보관' | '학교간 공문';

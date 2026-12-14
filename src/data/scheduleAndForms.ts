@@ -106,6 +106,7 @@ export const TRANSFER_SCHEDULE_2027: ScheduleItem[] = [
 export const FORM_GUIDES: FormGuideItem[] = [
   {
     formNo: '서식 1',
+    pdfRef: '서류작성요령 p.7',
     title: '교육공무원 임용(전보) 제청 공문',
     targetRole: '초등·유치원(공립유치원 별도 시행)',
     submitMethod: '사송(인편)',
@@ -118,6 +119,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 1-1',
+    pdfRef: '서류작성요령 p.8',
     title: '전보제청자 명부',
     targetRole: '초등(유치원 별도 작성)',
     submitMethod: '사송(인편)',
@@ -130,6 +132,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 1-2',
+    pdfRef: '서류작성요령 p.9',
     title: '전보대상자 근무평정 순위명부',
     targetRole: '교사 구분별 각 1쪽 별도 작성',
     submitMethod: '사송(인편)',
@@ -143,6 +146,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 1-3',
+    pdfRef: '서류작성요령 p.10',
     title: '전보대상자 가산점 확인표',
     targetRole: '교사 구분별 별도 작성',
     submitMethod: '사송(인편)',
@@ -156,6 +160,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 1-4 · 1-5',
+    pdfRef: '서류작성요령 p.11~13',
     title: '충원계획표 및 충원세부계획표',
     targetRole: '초등학교(유치원 미제출)',
     submitMethod: '사송(인편)',
@@ -170,6 +175,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 2 · 2-1',
+    pdfRef: '서류작성요령 p.14~16',
     title: '교육지원청간 전보 제청 공문 및 명단',
     targetRole: '청간전보 희망교원 전체',
     submitMethod: '사송(인편)',
@@ -183,6 +189,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 3 · 3-1',
+    pdfRef: '서류작성요령 p.17~18',
     title: '전보유예 제청 공문 및 전보유예원',
     targetRole: '전보유예 대상 교사',
     submitMethod: '교육행정데이터통합관리',
@@ -195,6 +202,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 4 · 4-1 · 4-2 · 5 · 6',
+    pdfRef: '서류작성요령 p.19~22',
     title: '전보특례 신청·결과·제청·동의서·실적조사서',
     targetRole: '전보특례 대상 교사',
     submitMethod: '학교간 공문',
@@ -207,6 +215,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 7',
+    pdfRef: '서류작성요령 p.23',
     title: '교(원)감 인적사항 및 희망 조사서',
     targetRole: '전보대상 교(원)감',
     submitMethod: '사송(인편)',
@@ -218,6 +227,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 8',
+    pdfRef: '서류작성요령 p.24~25',
     title: '전보내신서 표지(노란색) - 초등·유치원',
     targetRole: '전체 전보대상자 요약표',
     submitMethod: '사송(인편)',
@@ -230,6 +240,7 @@ export const FORM_GUIDES: FormGuideItem[] = [
   },
   {
     formNo: '서식 8-1 ~ 8-6',
+    pdfRef: '서류작성요령 p.26~31',
     title: '직급별 전보내신서 (초등/수석/보건/영양/사서/유치원)',
     targetRole: '직급별 전보대상 교원',
     submitMethod: '사송(인편)',

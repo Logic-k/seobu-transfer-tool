@@ -1,5 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Check, Info, Search, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Check, Info, Search, X } from 'lucide-react';
+import {
+  ANNEX1_PRINCIPAL_SCHOOLS,
+  ANNEX2_VICE_PRINCIPAL_SCHOOLS,
+  ANNEX4_ALL_KINDERGARTENS,
+  ANNEX5_HEALTH_SCHOOLS,
+  ANNEX6_NUTRITION_SCHOOLS,
+  ANNEX7_LIBRARIAN_SCHOOLS,
+  ANNEX_FOOTNOTES,
+  KINDERGARTEN_DAYCARE_SCHOOLS,
+} from '../data/annexGrades';
 import { RANK_SCORE_COLUMNS, RANK_SCORE_TABLE } from '../data/rankTable';
 import {
   HOPE_INPUT_RULES,
@@ -13,15 +23,25 @@ import {
   CLOSED_SCHOOL_2027,
   ELEMENTARY_SCHOOLS,
   OFFICE_LABELS,
-  SEOBU_KINDERGARTENS,
 } from '../data/schools';
-import { EducationOffice, TeacherRole } from '../types/transfer';
+import { AnnexSchoolEntry, EducationOffice, TeacherRole } from '../types/transfer';
 
 interface RegulationLookupProps {
   office: EducationOffice;
 }
 
 type SubTab = 'articles' | 'schools' | 'rankTable' | 'overlap';
+type AnnexTab = '별표3' | '별표4' | '별표5' | '별표6' | '별표7' | '별표1' | '별표2';
+
+const ANNEX_TABS: { id: AnnexTab; label: string; sub: string }[] = [
+  { id: '별표3', label: '<별표3·8> 초등교사', sub: '294교·구역' },
+  { id: '별표4', label: '<별표4> 유치원교사', sub: '5개청 138원' },
+  { id: '별표5', label: '<별표5> 보건교사', sub: '301교' },
+  { id: '별표6', label: '<별표6> 영양교사', sub: '1·2·3군 380교' },
+  { id: '별표7', label: '<별표7> 사서교사', sub: '294교' },
+  { id: '별표1', label: '<별표1> 교(원)장', sub: '294교+단설36' },
+  { id: '별표2', label: '<별표2> 교(원)감', sub: '294교+단설36' },
+];
 
 export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) => {
   const [subTab, setSubTab] = useState<SubTab>('articles');
@@ -29,23 +49,36 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [only2027, setOnly2027] = useState(false);
 
+  const [annexTab, setAnnexTab] = useState<AnnexTab>('별표3');
   const [schoolOfficeFilter, setSchoolOfficeFilter] = useState<EducationOffice | 'ALL'>(office);
   const [schoolQuery, setSchoolQuery] = useState('');
   const [schoolGradeFilter, setSchoolGradeFilter] = useState<string>('ALL');
+  const [nutritionGroupFilter, setNutritionGroupFilter] = useState<string>('ALL');
   const [selectedRoleSpec, setSelectedRoleSpec] = useState<TeacherRole>('초등');
 
   const [highlightTotal, setHighlightTotal] = useState<number>(14);
   const [highlightRank, setHighlightRank] = useState<number>(1);
 
+  useEffect(() => {
+    setSchoolOfficeFilter(office);
+  }, [office]);
+
   const filteredArticles = useMemo(() => {
     const q = query.trim().toLowerCase();
     return REGULATION_ARTICLES.filter((a) => {
       if (only2027 && !a.is2027Amended) return false;
-      if (roleFilter !== 'ALL' && !a.roles.includes(roleFilter as TeacherRole)) return false;
+      if (
+        roleFilter !== 'ALL' &&
+        !a.roles.includes(roleFilter as TeacherRole | '공통' | '교감' | '교장') &&
+        !a.roles.includes('공통')
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         a.title.toLowerCase().includes(q) ||
         a.articleNo.toLowerCase().includes(q) ||
+        a.pdfRef.toLowerCase().includes(q) ||
         a.summary.toLowerCase().includes(q) ||
         a.content.toLowerCase().includes(q) ||
         a.keyRules.some((k) => k.toLowerCase().includes(q))
@@ -53,7 +86,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
     });
   }, [query, roleFilter, only2027]);
 
-  const filteredSchools = useMemo(() => {
+  const filteredElemSchools = useMemo(() => {
     const q = schoolQuery.trim();
     return ELEMENTARY_SCHOOLS.filter((s) => {
       if (schoolOfficeFilter !== 'ALL' && s.office !== schoolOfficeFilter) return false;
@@ -63,26 +96,51 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
     });
   }, [schoolOfficeFilter, schoolGradeFilter, schoolQuery]);
 
+  const filteredAnnexEntries = useMemo<AnnexSchoolEntry[]>(() => {
+    const source: AnnexSchoolEntry[] =
+      annexTab === '별표1'
+        ? ANNEX1_PRINCIPAL_SCHOOLS
+        : annexTab === '별표2'
+        ? ANNEX2_VICE_PRINCIPAL_SCHOOLS
+        : annexTab === '별표4'
+        ? ANNEX4_ALL_KINDERGARTENS
+        : annexTab === '별표5'
+        ? ANNEX5_HEALTH_SCHOOLS
+        : annexTab === '별표6'
+        ? ANNEX6_NUTRITION_SCHOOLS
+        : ANNEX7_LIBRARIAN_SCHOOLS;
+    const q = schoolQuery.trim();
+    return source.filter((s) => {
+      if (schoolOfficeFilter !== 'ALL' && s.office !== schoolOfficeFilter) return false;
+      if (schoolGradeFilter !== 'ALL' && s.grade !== schoolGradeFilter) return false;
+      if (annexTab === '별표6' && nutritionGroupFilter !== 'ALL' && s.group !== nutritionGroupFilter) {
+        return false;
+      }
+      if (q && !s.name.includes(q) && !(s.note ?? '').includes(q)) return false;
+      return true;
+    });
+  }, [annexTab, schoolOfficeFilter, schoolGradeFilter, nutritionGroupFilter, schoolQuery]);
+
   const activeSpec = ROLE_GRADE_POINT_SPECS[selectedRoleSpec];
 
   return (
-    <div className="space-y-5">
-      {/* Sub-navigation */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-2 flex flex-wrap gap-2 shadow-sm">
+    <div className="space-y-4">
+      {/* Sub-navigation bar */}
+      <div className="bg-white border border-slate-300 rounded p-1.5 flex flex-wrap gap-1.5 no-print">
         {[
-          { id: 'articles', label: '인사관리(세부)기준 조문 검색' },
-          { id: 'schools', label: '부산 294교 급지·구역 & 서부유치원' },
-          { id: 'rankTable', label: '<별표9> 근평 순위별 배점표 & 직급별 급지점' },
-          { id: 'overlap', label: '가산점 중복여부 매트릭스 & 희망교 기준' },
+          { id: 'articles', label: '1. 인사관리(세부)기준 조문 검색' },
+          { id: 'schools', label: '2. 직급별 인사 급지·구역표 (<별표1~8>)' },
+          { id: 'rankTable', label: '3. <별표9> 근평 배점표 & 직급별 급지점' },
+          { id: 'overlap', label: '4. 가산점 중복 매트릭스 & 희망교 기준' },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setSubTab(t.id as SubTab)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            className={`px-3.5 py-2 rounded text-xs font-bold border transition ${
               subTab === t.id
-                ? 'bg-navy-900 text-white shadow'
-                : 'text-slate-600 hover:bg-slate-100'
+                ? 'bg-navy-900 text-white border-navy-900'
+                : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
             }`}
           >
             {t.label}
@@ -92,76 +150,83 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
 
       {/* 1. Articles Search */}
       {subTab === 'articles' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3 shadow-sm">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+        <div className="space-y-3">
+          <div className="bg-white border border-slate-300 rounded p-3 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="조문, 키워드 검색 (예: 통학차량, 육아휴직, 영도구, 50%, 3자녀, 과밀학급...)"
+                placeholder="조문·키워드·쪽수 검색 (예: 통학차량, 육아휴직, 영도구, 사서, 과밀학급, p.22...)"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-busan-500"
+                className="w-full pl-9 pr-3 py-1.5 text-[13px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
               />
             </div>
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-xl bg-white"
+              className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
             >
-              <option value="ALL">전체 직급</option>
-              {['초등', '특수', '유치원', '유치원특수', '보건', '영양', '사서', '수석', '교감'].map(
+              <option value="ALL">전체 직급 ({REGULATION_ARTICLES.length}건)</option>
+              {['초등', '특수', '유치원', '유치원특수', '보건', '영양', '사서', '수석', '교감', '교장'].map(
                 (r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {r} (+공통기준)
                   </option>
                 )
               )}
             </select>
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-xs font-bold text-amber-800 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-amber-400 bg-amber-50 text-xs font-bold text-amber-900 cursor-pointer">
               <input
                 type="checkbox"
                 checked={only2027}
                 onChange={(e) => setOnly2027(e.target.checked)}
               />
-              <Sparkles className="w-3.5 h-3.5" />
-              2027 신설·개정만 보기
+              2027 개정·신설만 보기
             </label>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             {filteredArticles.map((art) => (
               <div
                 key={art.id}
-                className={`bg-white rounded-2xl border p-5 shadow-sm space-y-3 ${
-                  art.is2027Amended ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
+                className={`bg-white border rounded p-4 space-y-2.5 ${
+                  art.is2027Amended ? 'border-amber-500 border-l-4' : 'border-slate-300'
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded bg-navy-900 text-white text-xs font-bold">
                       {art.articleNo}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500">{art.source}</span>
+                    <span className="text-xs font-bold text-slate-700">{art.source}</span>
+                    <span className="text-[11px] font-mono bg-slate-100 border border-slate-300 px-1.5 py-0.5 rounded text-slate-700">
+                      {art.pdfRef}
+                    </span>
                   </div>
                   {art.is2027Amended && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900 text-[11px] font-bold">
                       2027 개정·신설
                     </span>
                   )}
                 </div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                <h3 className="text-sm font-extrabold text-navy-900 flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-busan-600 shrink-0" />
                   {art.title}
                 </h3>
-                <p className="text-xs font-semibold text-busan-700 bg-blue-50 px-3 py-2 rounded-lg">
+                {art.amendmentNote && (
+                  <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded">
+                    [신구대비 핵심] {art.amendmentNote}
+                  </div>
+                )}
+                <div className="text-[13px] font-bold text-busan-700 bg-blue-50 border border-blue-200 px-3 py-2 rounded">
                   {art.summary}
-                </p>
-                <p className="text-xs text-slate-600 leading-relaxed">{art.content}</p>
-                <ul className="space-y-1 pt-1 border-t border-slate-100">
+                </div>
+                <p className="text-[13px] text-slate-700 leading-relaxed">{art.content}</p>
+                <ul className="space-y-1 pt-2 border-t border-slate-200">
                   {art.keyRules.map((rule, idx) => (
-                    <li key={idx} className="text-xs text-slate-700 flex items-start gap-1.5">
-                      <span className="text-busan-600 font-bold">•</span>
+                    <li key={idx} className="text-xs text-slate-800 flex items-start gap-1.5">
+                      <span className="text-navy-900 font-bold">▪</span>
                       <span>{rule}</span>
                     </li>
                   ))}
@@ -172,37 +237,88 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
         </div>
       )}
 
-      {/* 2. 294 Elementary Schools & Kindergartens */}
+      {/* 2. Annex 1~8 Tables */}
       {subTab === 'schools' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-300 rounded p-2 flex flex-wrap gap-1.5 no-print">
+            {ANNEX_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setAnnexTab(t.id);
+                  setNutritionGroupFilter('ALL');
+                }}
+                className={`px-3 py-1.5 rounded text-xs font-bold border transition text-left ${
+                  annexTab === t.id
+                    ? 'bg-navy-900 text-white border-navy-900'
+                    : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                <div>{t.label}</div>
+                <div className={`text-[10px] ${annexTab === t.id ? 'text-blue-200' : 'text-slate-500'}`}>
+                  {t.sub}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  2027학년도 초등교사 인사 급지표 & 구역표 (&lt;별표3&gt;·&lt;별표8&gt; 전체 294교)
+                <h3 className="text-sm font-extrabold text-navy-900">
+                  {annexTab === '별표3'
+                    ? '2027학년도 초등교사 인사 급지표·구역표 (<별표3>·<별표8>, 세부기준 p.28·33)'
+                    : annexTab === '별표4'
+                    ? '2027학년도 유치원 교사 인사 급지표 (<별표4> 5개청 138원, 세부기준 p.29)'
+                    : annexTab === '별표5'
+                    ? '2027학년도 보건교사 인사 급지표 (<별표5> 301교, 세부기준 p.30)'
+                    : annexTab === '별표6'
+                    ? '2027학년도 영양교사 인사 급지표 (<별표6> 1·2·3군 380교, 세부기준 p.31)'
+                    : annexTab === '별표7'
+                    ? '2027학년도 사서교사 인사 급지표 (<별표7> 294교, 세부기준 p.32)'
+                    : annexTab === '별표1'
+                    ? '2027학년도 교(원)장 인사 급지표 (<별표1> 초등294+단설유치원36, 세부기준 p.26)'
+                    : '2027학년도 교(원)감 인사 급지표 (<별표2> 초등294+단설유치원36, 세부기준 p.27)'}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  폐교(2027.3.1.자): {CLOSED_SCHOOL_2027.name}({CLOSED_SCHOOL_2027.office},{' '}
-                  {CLOSED_SCHOOL_2027.grade}급지) · 검색결과: {filteredSchools.length}교
+                <p className="text-xs text-slate-600 mt-0.5">
+                  조회 결과:{' '}
+                  <strong className="tabular-nums text-navy-900">
+                    {annexTab === '별표3' ? filteredElemSchools.length : filteredAnnexEntries.length}건
+                  </strong>
+                  {annexTab === '별표3' &&
+                    ` · 2027.3.1. 폐교: ${CLOSED_SCHOOL_2027.name}(${CLOSED_SCHOOL_2027.office}, ${CLOSED_SCHOOL_2027.grade}급지)`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <select
                   value={schoolOfficeFilter}
                   onChange={(e) => setSchoolOfficeFilter(e.target.value as EducationOffice | 'ALL')}
-                  className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
                 >
-                  <option value="ALL">전체 5개 지원청 (294교)</option>
+                  <option value="ALL">전체 5개 지원청</option>
                   {(['서부', '남부', '북부', '동래', '해운대'] as EducationOffice[]).map((o) => (
                     <option key={o} value={o}>
                       {OFFICE_LABELS[o]}
                     </option>
                   ))}
                 </select>
+                {annexTab === '별표6' && (
+                  <select
+                    value={nutritionGroupFilter}
+                    onChange={(e) => setNutritionGroupFilter(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+                  >
+                    <option value="ALL">전체 군 (1·2·3군)</option>
+                    <option value="1군">1군 (유·초·특 310교)</option>
+                    <option value="2군">2군 (1식 중·고 26교)</option>
+                    <option value="3군">3군 (2·3식 44교)</option>
+                  </select>
+                )}
                 <select
                   value={schoolGradeFilter}
                   onChange={(e) => setSchoolGradeFilter(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white"
+                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
                 >
                   <option value="ALL">전체 급지</option>
                   {(['가', '나', '다', '라'] as const).map((g) => (
@@ -213,103 +329,122 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 </select>
                 <input
                   type="text"
-                  placeholder="학교명/비고 검색..."
+                  placeholder="학교·유치원명·비고 검색..."
                   value={schoolQuery}
                   onChange={(e) => setSchoolQuery(e.target.value)}
-                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  className="px-2.5 py-1.5 text-xs border border-slate-300 rounded"
                 />
               </div>
             </div>
 
-            <div className="overflow-auto max-h-[420px] border border-slate-200 rounded-xl">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-100 text-slate-600 sticky top-0">
-                  <tr>
-                    <th className="py-2 px-3">지원청</th>
-                    <th className="py-2 px-3">학교명</th>
-                    <th className="py-2 px-3 text-center">인사구역</th>
-                    <th className="py-2 px-3 text-center">2027 급지</th>
-                    <th className="py-2 px-3">급지조정 / 예고 / 특이사항</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredSchools.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50">
-                      <td className="py-2 px-3 font-medium text-slate-600">{s.office}</td>
-                      <td className="py-2 px-3 font-bold text-slate-900">{s.name}</td>
-                      <td className="py-2 px-3 text-center">{s.zone}구역</td>
-                      <td className="py-2 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded bg-navy-50 text-navy-900 font-bold">
-                          {s.grade}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-slate-600 space-x-1.5">
-                        {s.adjusted2027 && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                            2027: {s.adjusted2027}
-                          </span>
-                        )}
-                        {s.notice2028 && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">
-                            {s.notice2028}
-                          </span>
-                        )}
-                        {s.note && <span className="text-blue-700">{s.note}</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Seobu Kindergartens */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-            <h3 className="text-sm font-bold text-slate-900 mb-2">
-              서부교육지원청 관내 유치원 급지표 (&lt;별표4&gt;, 총 {SEOBU_KINDERGARTENS.length}원)
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-              {SEOBU_KINDERGARTENS.map((k) => (
-                <div
-                  key={k.id}
-                  className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between"
-                >
-                  <div>
-                    <div className="font-bold text-slate-800">{k.name}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {k.type} {k.hasSpecialClass ? '· (유특)' : ''}{' '}
-                      {k.statusNote ? `· ${k.statusNote}` : ''}
-                    </div>
+            {annexTab !== '별표3' && (
+              <div className="bg-slate-50 border border-slate-300 rounded p-2.5 text-xs text-slate-700 space-y-0.5">
+                {ANNEX_FOOTNOTES[annexTab].map((fn, idx) => (
+                  <div key={idx}>※ {fn}</div>
+                ))}
+                {annexTab === '별표4' && (
+                  <div className="pt-1 text-navy-900 font-bold">
+                    • 어린이집 운영학교:{' '}
+                    {KINDERGARTEN_DAYCARE_SCHOOLS.filter((d) => d.schools.length > 0)
+                      .map((d) => `${d.office}(${d.schools.join(', ')})`)
+                      .join(' · ')}
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-blue-50 text-busan-700 font-bold">
-                    {k.grade}
-                  </span>
-                </div>
-              ))}
+                )}
+              </div>
+            )}
+
+            <div className="overflow-auto max-h-[460px] border border-slate-300 rounded">
+              {annexTab === '별표3' ? (
+                <table className="gov-table text-[13px]">
+                  <thead className="sticky top-0 z-10">
+                    <tr>
+                      <th className="py-2 px-3 text-left">교육지원청</th>
+                      <th className="py-2 px-3 text-left">학교명</th>
+                      <th className="py-2 px-3 text-center">인사구역</th>
+                      <th className="py-2 px-3 text-center">2027 급지</th>
+                      <th className="py-2 px-3 text-left">급지조정 · 예고 · 특이사항</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredElemSchools.map((s) => (
+                      <tr key={s.id}>
+                        <td className="py-2 px-3 font-semibold text-slate-700">{s.office}</td>
+                        <td className="py-2 px-3 font-bold text-navy-900">{s.name}</td>
+                        <td className="py-2 px-3 text-center tabular-nums">{s.zone}구역</td>
+                        <td className="py-2 px-3 text-center font-bold">{s.grade}</td>
+                        <td className="py-2 px-3 space-x-1.5 text-xs">
+                          {s.adjusted2027 && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900 font-bold">
+                              2027: {s.adjusted2027}
+                            </span>
+                          )}
+                          {s.notice2028 && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-200 border border-slate-400 text-slate-800 font-semibold">
+                              {s.notice2028}
+                            </span>
+                          )}
+                          {s.note && <span className="text-busan-700 font-medium">{s.note}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="gov-table text-[13px]">
+                  <thead className="sticky top-0 z-10">
+                    <tr>
+                      <th className="py-2 px-3 text-left">교육지원청</th>
+                      {annexTab === '별표6' && <th className="py-2 px-3 text-center">군</th>}
+                      <th className="py-2 px-3 text-left">학교(유치원)명</th>
+                      <th className="py-2 px-3 text-center">유형</th>
+                      <th className="py-2 px-3 text-center">2027 급지</th>
+                      <th className="py-2 px-3 text-left">비고·조정사항</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAnnexEntries.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="py-2 px-3 font-semibold text-slate-700">{entry.office}</td>
+                        {annexTab === '별표6' && (
+                          <td className="py-2 px-3 text-center font-bold text-busan-700">{entry.group ?? '-'}</td>
+                        )}
+                        <td className="py-2 px-3 font-bold text-navy-900">{entry.name}</td>
+                        <td className="py-2 px-3 text-center text-xs">{entry.schoolType ?? '초등'}</td>
+                        <td className="py-2 px-3 text-center font-bold">{entry.grade}</td>
+                        <td className="py-2 px-3 text-xs text-slate-700">{entry.note ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* 3. Rank Table & Grade Point Specs */}
+      {/* 3. Rank Table & Grade Points */}
       {subTab === 'rankTable' && (
-        <div className="space-y-5">
-          {/* Role Grade Point Specs */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                직급별 급지점 및 정기전보 소요연한 기준표
-              </h3>
-              <div className="flex flex-wrap gap-1.5">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+              <div>
+                <h3 className="text-sm font-extrabold text-navy-900">
+                  직급별 급지점 및 정기전보 소요연한 기준표
+                </h3>
+                <div className="text-xs text-busan-700 font-semibold mt-0.5">
+                  근거: {activeSpec.pdfRef}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1">
                 {(Object.keys(ROLE_GRADE_POINT_SPECS) as TeacherRole[]).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setSelectedRoleSpec(r)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
+                    className={`px-2.5 py-1 rounded text-xs font-bold border ${
                       selectedRoleSpec === r
-                        ? 'bg-busan-600 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-navy-900 text-white border-navy-900'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                     }`}
                   >
                     {r}
@@ -319,76 +454,82 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border border-slate-200 text-center">
-                <thead className="bg-slate-100 text-slate-700">
+              <table className="gov-table text-[13px] text-center">
+                <thead>
                   <tr>
-                    <th className="py-2 px-3 border-b">근무 기간 \ 급지</th>
-                    <th className="py-2 px-3 border-b">가급지 ({activeSpec.serviceLimit.가}년)</th>
-                    <th className="py-2 px-3 border-b">나급지 ({activeSpec.serviceLimit.나}년)</th>
-                    <th className="py-2 px-3 border-b">다급지 ({activeSpec.serviceLimit.다}년)</th>
-                    <th className="py-2 px-3 border-b">라급지 ({activeSpec.serviceLimit.라}년)</th>
+                    <th className="py-2 px-3">근무 기간 \ 급지</th>
+                    <th className="py-2 px-3">가급지 ({activeSpec.serviceLimit.가}년)</th>
+                    <th className="py-2 px-3">나급지 ({activeSpec.serviceLimit.나}년)</th>
+                    <th className="py-2 px-3">다급지 ({activeSpec.serviceLimit.다}년)</th>
+                    <th className="py-2 px-3">라급지 ({activeSpec.serviceLimit.라}년)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {['1년 이상 2년 미만', '2년 이상 3년 미만', '3년 이상 4년 미만', '4년 이상'].map(
-                    (label, idx) => (
-                      <tr key={label}>
-                        <td className="py-2 px-3 font-semibold bg-slate-50">{label}</td>
-                        <td className="py-2 px-3">{activeSpec.points.가[idx]}</td>
-                        <td className="py-2 px-3">{activeSpec.points.나[idx]}</td>
-                        <td className="py-2 px-3">
-                          {idx === 3 ? '·' : activeSpec.points.다[idx]}
-                        </td>
-                        <td className="py-2 px-3">
-                          {idx >= 3 ? '·' : activeSpec.points.라[idx]}
-                        </td>
-                      </tr>
-                    )
-                  )}
+                <tbody>
+                  {[
+                    { idx: 0, minYears: 1, label: '1년 이상 2년 미만' },
+                    { idx: 1, minYears: 2, label: '2년 이상 3년 미만' },
+                    { idx: 2, minYears: 3, label: selectedRoleSpec === '영양' ? '3년 이상' : '3년 이상 4년 미만' },
+                    ...(selectedRoleSpec === '영양' ? [] : [{ idx: 3, minYears: 4, label: '4년 이상' }]),
+                  ].map((row) => (
+                    <tr key={row.label}>
+                      <td className="py-2 px-3 font-bold bg-slate-50">{row.label}</td>
+                      {(['가', '나', '다', '라'] as const).map((g) => {
+                        const isPastLimit = row.minYears > activeSpec.serviceLimit[g];
+                        return (
+                          <td key={g} className="py-2 px-3 tabular-nums">
+                            {isPastLimit ? '·' : activeSpec.points[g][row.idx]}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
-            <p className="text-xs text-slate-600 flex items-center gap-1.5">
+            <p className="text-xs text-slate-700 flex items-center gap-1.5">
               <Info className="w-4 h-4 text-busan-600 shrink-0" />
               {activeSpec.note}
             </p>
           </div>
 
-          {/* <별표9> Interactive Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  &lt;별표9&gt; 2027학년도 전보대상자 근무평정 순위별 배점표 (1~40명)
+                <h3 className="text-sm font-extrabold text-navy-900">
+                  &lt;별표9&gt; 2027학년도 전보대상자 근무평정 순위별 배점표 (세부기준 p.34, 1~40명)
                 </h3>
-                <p className="text-xs text-slate-500">
-                  총인원과 순위를 입력하면 해당 셀이 자동 하이라이트됩니다.
+                <p className="text-xs text-slate-600">
+                  총인원과 개인 순위를 입력하면 해당 배점 셀이 강조 표시됩니다.
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs">
-                <label className="font-semibold">총인원:</label>
+                <label className="font-bold">총인원:</label>
                 <input
                   type="number"
                   min={1}
                   max={40}
                   value={highlightTotal}
-                  onChange={(e) => setHighlightTotal(Math.min(40, Math.max(1, Number(e.target.value) || 1)))}
-                  className="w-16 px-2 py-1 border border-slate-300 rounded-lg"
+                  onChange={(e) => {
+                    const nextT = Math.min(40, Math.max(1, Number(e.target.value) || 1));
+                    setHighlightTotal(nextT);
+                    setHighlightRank((prevR) => Math.min(nextT, prevR));
+                  }}
+                  className="w-16 px-2 py-1 border border-slate-300 rounded tabular-nums"
                 />
-                <label className="font-semibold">순위:</label>
+                <label className="font-bold">순위:</label>
                 <input
                   type="number"
                   min={1}
                   max={highlightTotal}
                   value={highlightRank}
                   onChange={(e) => setHighlightRank(Math.min(highlightTotal, Math.max(1, Number(e.target.value) || 1)))}
-                  className="w-16 px-2 py-1 border border-slate-300 rounded-lg"
+                  className="w-16 px-2 py-1 border border-slate-300 rounded tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="overflow-auto max-h-[460px] border border-slate-200 rounded-xl">
-              <table className="w-full text-[11px] text-center border-collapse">
+            <div className="overflow-auto max-h-[460px] border border-slate-300 rounded">
+              <table className="w-full text-xs text-center border-collapse tabular-nums">
                 <thead className="bg-navy-900 text-white sticky top-0 z-10">
                   <tr>
                     <th className="py-2 px-2 border border-navy-700">명\점수</th>
@@ -405,9 +546,9 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                     return (
                       <tr
                         key={row.totalCount}
-                        className={isRowTarget ? 'bg-blue-50/70' : 'hover:bg-slate-50'}
+                        className={isRowTarget ? '!bg-blue-100/80' : 'even:bg-slate-50 hover:bg-blue-50'}
                       >
-                        <td className="py-1 px-2 border border-slate-200 font-bold bg-slate-100">
+                        <td className="py-1.5 px-2 border border-slate-300 font-bold bg-[#e9eff6] text-navy-900">
                           {row.totalCount}
                         </td>
                         {row.ranges.map((cell, idx) => {
@@ -423,9 +564,9 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                           return (
                             <td
                               key={idx}
-                              className={`py-1 px-1 border border-slate-200 ${
+                              className={`py-1.5 px-1 border border-slate-300 ${
                                 isCellMatch
-                                  ? 'bg-amber-400 text-navy-900 font-extrabold ring-2 ring-amber-600'
+                                  ? 'bg-amber-400 text-navy-900 font-extrabold ring-2 ring-navy-900'
                                   : ''
                               }`}
                             >
@@ -445,21 +586,21 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
 
       {/* 4. Overlap Matrix & Hope Rules */}
       {subTab === 'overlap' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-2.5">
+            <h3 className="text-sm font-extrabold text-navy-900">
               초등교사 교육활동경력 가산점 7×7 중복여부 매트릭스 (서류작성요령 p.37, p.44)
             </h3>
-            <p className="text-xs text-rose-700 font-semibold">
+            <p className="text-xs text-rose-800 font-bold bg-rose-50 border border-rose-300 px-3 py-1.5 rounded">
               ※ 1·6학년 담임교사와 보직교사 경력, 1·6학년 담임교사와 학폭담당교사 경력 중복적용 시 연 2.0점을 초과할 수 없습니다.
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border border-slate-200 text-center">
-                <thead className="bg-slate-100 text-slate-700">
+              <table className="gov-table text-xs text-center">
+                <thead>
                   <tr>
-                    <th className="py-2 px-2 border text-left">구분</th>
+                    <th className="py-2 px-2 text-left">구분</th>
                     {OVERLAP_MATRIX_ITEMS.map((c) => (
-                      <th key={c.key} className="py-2 px-2 border">
+                      <th key={c.key} className="py-2 px-2">
                         {c.label}
                       </th>
                     ))}
@@ -468,13 +609,11 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 <tbody>
                   {OVERLAP_MATRIX_ITEMS.map((r) => (
                     <tr key={r.key}>
-                      <td className="py-2 px-2 border font-bold text-left bg-slate-50">
-                        {r.label}
-                      </td>
+                      <td className="py-2 px-2 font-bold text-left bg-[#f8fafc]">{r.label}</td>
                       {OVERLAP_MATRIX_ITEMS.map((c) => {
                         if (r.key === c.key) {
                           return (
-                            <td key={c.key} className="py-2 px-2 border bg-slate-200 text-slate-400">
+                            <td key={c.key} className="py-2 px-2 bg-slate-200 text-slate-500">
                               -
                             </td>
                           );
@@ -482,7 +621,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                         const cell = OVERLAP_MATRIX[r.key]?.[c.key];
                         if (!cell) {
                           return (
-                            <td key={c.key} className="py-2 px-2 border text-slate-400">
+                            <td key={c.key} className="py-2 px-2 text-slate-400">
                               해당없음
                             </td>
                           );
@@ -490,19 +629,19 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                         return (
                           <td
                             key={c.key}
-                            className={`py-2 px-2 border text-[11px] font-semibold ${
+                            className={`py-2 px-2 font-bold ${
                               cell.allowed === false
-                                ? 'bg-rose-50 text-rose-700'
+                                ? 'bg-rose-50 text-rose-800'
                                 : cell.allowed === 'conditional'
-                                ? 'bg-amber-50 text-amber-800'
-                                : 'bg-emerald-50 text-emerald-700'
+                                ? 'bg-amber-50 text-amber-900'
+                                : 'bg-emerald-50 text-emerald-800'
                             }`}
                           >
                             <div className="inline-flex items-center gap-1">
                               {cell.allowed === false ? (
-                                <X className="w-3.5 h-3.5" />
+                                <X className="w-3.5 h-3.5 shrink-0" />
                               ) : (
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-3.5 h-3.5 shrink-0" />
                               )}
                               <span>{cell.note}</span>
                             </div>
@@ -516,58 +655,60 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h3 className="text-sm font-bold text-slate-900 mb-3">
-                전보우대 가산점 기준표 (택 1 · 중복 적용 절대 금지)
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white border border-slate-300 rounded p-4">
+              <h3 className="text-sm font-extrabold text-navy-900 mb-2.5">
+                전보우대 가산점 기준표 (택 1 · 세부기준 p.4·12·15·18·20·22)
               </h3>
-              <table className="w-full text-xs border border-slate-200">
-                <thead className="bg-slate-100">
+              <table className="gov-table text-xs">
+                <thead>
                   <tr>
-                    <th className="py-2 px-2 border text-left">구분</th>
-                    <th className="py-2 px-2 border text-center">초등·특수·유치</th>
-                    <th className="py-2 px-2 border text-center">보건</th>
-                    <th className="py-2 px-2 border text-center">영양</th>
+                    <th className="py-2 px-2 text-left">구분</th>
+                    <th className="py-2 px-2 text-center">초·특·유·유특·수석</th>
+                    <th className="py-2 px-2 text-center">보건</th>
+                    <th className="py-2 px-2 text-center">영양</th>
+                    <th className="py-2 px-2 text-center">사서</th>
                   </tr>
                 </thead>
                 <tbody>
                   {PREFERENTIAL_OPTIONS.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-2 px-2 border">{p.label}</td>
-                      <td className="py-2 px-2 border text-center font-bold">{p.elemScore}</td>
-                      <td className="py-2 px-2 border text-center">{p.healthScore || '-'}</td>
-                      <td className="py-2 px-2 border text-center">{p.nutritionScore || '-'}</td>
+                      <td className="py-2 px-2 font-medium">{p.label}</td>
+                      <td className="py-2 px-2 text-center font-bold tabular-nums">{p.elemScore || '-'}</td>
+                      <td className="py-2 px-2 text-center tabular-nums">{p.healthScore || '-'}</td>
+                      <td className="py-2 px-2 text-center tabular-nums">{p.nutritionScore || '-'}</td>
+                      <td className="py-2 px-2 text-center tabular-nums">{p.librarianScore || '-'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h3 className="text-sm font-bold text-slate-900 mb-3">
-                대상자별 희망학교·희망구역 입력 기준표 (서류작성요령 p.4)
+            <div className="bg-white border border-slate-300 rounded p-4">
+              <h3 className="text-sm font-extrabold text-navy-900 mb-2.5">
+                대상자별 희망학교·희망구역 입력 기준표 (요령 p.4)
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs border border-slate-200">
-                  <thead className="bg-slate-100">
+                <table className="gov-table text-xs">
+                  <thead>
                     <tr>
-                      <th className="py-2 px-2 border text-left">대상자</th>
-                      <th className="py-2 px-2 border text-center">관내/구역</th>
-                      <th className="py-2 px-2 border text-center">청간/구역</th>
-                      <th className="py-2 px-2 border text-left">비고</th>
+                      <th className="py-2 px-2 text-left">대상자</th>
+                      <th className="py-2 px-2 text-center">관내/구역</th>
+                      <th className="py-2 px-2 text-center">청간/구역</th>
+                      <th className="py-2 px-2 text-left">비고</th>
                     </tr>
                   </thead>
                   <tbody>
                     {HOPE_INPUT_RULES.map((h) => (
                       <tr key={h.target}>
-                        <td className="py-2 px-2 border font-semibold">{h.target}</td>
-                        <td className="py-2 px-2 border text-center">
+                        <td className="py-2 px-2 font-bold">{h.target}</td>
+                        <td className="py-2 px-2 text-center">
                           {h.intraSchool} / {h.intraZone}
                         </td>
-                        <td className="py-2 px-2 border text-center">
+                        <td className="py-2 px-2 text-center">
                           {h.interSchool} / {h.interZone}
                         </td>
-                        <td className="py-2 px-2 border text-slate-600">{h.note}</td>
+                        <td className="py-2 px-2 text-slate-700">{h.note}</td>
                       </tr>
                     ))}
                   </tbody>

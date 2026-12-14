@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Layout } from './components/Layout';
 import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { RegulationLookup } from './components/RegulationLookup';
@@ -6,20 +6,27 @@ import { AnonymousCalculator } from './components/AnonymousCalculator';
 import { DocumentAuditor } from './components/DocumentAuditor';
 import { FormsAndNeisGuide } from './components/FormsAndNeisGuide';
 import { ResourceHub } from './components/ResourceHub';
+import { LocalAiPanel } from './components/LocalAiPanel';
+import { ConfirmDialogState, ConfirmModal, ToastStack } from './components/ToastBar';
 import { ELEMENTARY_SCHOOLS } from './data/schools';
 import {
   EducationOffice,
+  LocalAiConfig,
   SchoolReviewRecord,
   TabId,
+  TextScale,
+  ToastMessage,
   UserMode,
 } from './types/transfer';
+import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
 
-const STORAGE_KEY = 'seobu_transfer_review_records_v1';
+const STORAGE_KEY = 'seobu_transfer_review_records_v2';
+const SCALE_STORAGE_KEY = 'seobu_text_scale_v1';
 
-function createInitialSampleRecords(): Record<string, SchoolReviewRecord> {
+function createSampleRecordsForOffice(office: EducationOffice): Record<string, SchoolReviewRecord> {
   const map: Record<string, SchoolReviewRecord> = {};
-  const seobuSchools = ELEMENTARY_SCHOOLS.filter((s) => s.office === '서부');
-  seobuSchools.forEach((s, idx) => {
+  const officeSchools = ELEMENTARY_SCHOOLS.filter((s) => s.office === office);
+  officeSchools.forEach((s, idx) => {
     const isCompleted = idx < 4;
     const isNeedsFix = idx === 4 || idx === 5;
     const isWaiting = idx >= 6 && idx < 11;
@@ -68,6 +75,51 @@ export function App() {
   const [userMode, setUserMode] = useState<UserMode>('supervisor');
   const [selectedOffice, setSelectedOffice] = useState<EducationOffice>('서부');
 
+  const [textScale, setTextScale] = useState<TextScale>(() => {
+    try {
+      return localStorage.getItem(SCALE_STORAGE_KEY) === 'large' ? 'large' : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+
+  const [localAiConfig, setLocalAiConfig] = useState<LocalAiConfig>(loadLocalAiConfig);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (textScale === 'large') {
+      root.classList.add('text-scale-lg');
+    } else {
+      root.classList.remove('text-scale-lg');
+    }
+    try {
+      localStorage.setItem(SCALE_STORAGE_KEY, textScale);
+    } catch {
+      // ignore
+    }
+  }, [textScale]);
+
+  const handleChangeLocalAiConfig = (next: LocalAiConfig) => {
+    setLocalAiConfig(next);
+    saveLocalAiConfig(next);
+    if (!next.enabled && activeTab === 'localAi') {
+      setActiveTab('dashboard');
+    }
+  };
+
+  const notify = useCallback(
+    (type: 'success' | 'error' | 'info', text: string, canOpenDownloads?: boolean) => {
+      const id = `toast-${Date.now()}-${Math.random()}`;
+      setToasts((prev) => [...prev.slice(-3), { id, type, text, canOpenDownloads }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 5000);
+    },
+    []
+  );
+
   const [reviewRecords, setReviewRecords] = useState<Record<string, SchoolReviewRecord>>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -75,16 +127,16 @@ export function App() {
         return JSON.parse(saved);
       }
     } catch {
-      // ignore storage errors
+      // ignore
     }
-    return createInitialSampleRecords();
+    return {};
   });
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(reviewRecords));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [reviewRecords]);
 
@@ -126,6 +178,11 @@ export function App() {
     });
   };
 
+  const handleLoadSampleForOffice = (office: EducationOffice) => {
+    const sample = createSampleRecordsForOffice(office);
+    setReviewRecords((prev) => ({ ...prev, ...sample }));
+  };
+
   const handleBulkResetOffice = (office: EducationOffice) => {
     setReviewRecords((prev) => {
       const next = { ...prev };
@@ -156,36 +213,73 @@ export function App() {
   };
 
   return (
-    <Layout
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      userMode={userMode}
-      onUserModeChange={setUserMode}
-      selectedOffice={selectedOffice}
-      onOfficeChange={setSelectedOffice}
-    >
-      {activeTab === 'dashboard' && (
-        <SupervisorDashboard
-          office={selectedOffice}
-          userMode={userMode}
-          records={reviewRecords}
-          onUpdateRecord={handleUpdateRecord}
-          onBulkResetOffice={handleBulkResetOffice}
-          onImportRecords={(imp) => setReviewRecords(imp)}
-          onOpenAuditor={() => setActiveTab('auditor')}
-        />
-      )}
-      {activeTab === 'regulations' && <RegulationLookup office={selectedOffice} />}
-      {activeTab === 'calculator' && <AnonymousCalculator office={selectedOffice} />}
-      {activeTab === 'auditor' && (
-        <DocumentAuditor
-          office={selectedOffice}
-          onApplyErrorsToSchool={handleApplyErrorsToSchool}
-        />
-      )}
-      {activeTab === 'forms' && <FormsAndNeisGuide />}
-      {activeTab === 'resources' && <ResourceHub />}
-    </Layout>
+    <>
+      <Layout
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        userMode={userMode}
+        onUserModeChange={setUserMode}
+        selectedOffice={selectedOffice}
+        onOfficeChange={setSelectedOffice}
+        textScale={textScale}
+        onToggleTextScale={() =>
+          setTextScale((prev) => (prev === 'normal' ? 'large' : 'normal'))
+        }
+        localAiConfig={localAiConfig}
+        onToggleLocalAi={() => {
+          if (!localAiConfig.enabled) {
+            const next = { ...localAiConfig, enabled: true };
+            handleChangeLocalAiConfig(next);
+            setActiveTab('localAi');
+            notify('info', '로컬 AI 보조 메뉴를 활성화했습니다. (127.0.0.1 로컬 모델 전용)');
+          } else if (activeTab === 'localAi') {
+            handleChangeLocalAiConfig({ ...localAiConfig, enabled: false });
+            notify('info', '로컬 AI 보조 메뉴를 숨겼습니다.');
+          } else {
+            setActiveTab('localAi');
+          }
+        }}
+      >
+        {activeTab === 'dashboard' && (
+          <SupervisorDashboard
+            office={selectedOffice}
+            userMode={userMode}
+            records={reviewRecords}
+            onUpdateRecord={handleUpdateRecord}
+            onBulkResetOffice={handleBulkResetOffice}
+            onLoadSampleOffice={handleLoadSampleForOffice}
+            onImportRecords={(imp) => setReviewRecords(imp)}
+            onOpenAuditor={() => setActiveTab('auditor')}
+            onNotify={notify}
+            onRequestConfirm={setConfirmState}
+          />
+        )}
+        {activeTab === 'regulations' && <RegulationLookup office={selectedOffice} />}
+        {activeTab === 'calculator' && <AnonymousCalculator office={selectedOffice} />}
+        {activeTab === 'auditor' && (
+          <DocumentAuditor
+            office={selectedOffice}
+            onApplyErrorsToSchool={handleApplyErrorsToSchool}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'forms' && <FormsAndNeisGuide />}
+        {activeTab === 'resources' && <ResourceHub onNotify={notify} />}
+        {activeTab === 'localAi' && (
+          <LocalAiPanel
+            config={localAiConfig}
+            onChangeConfig={handleChangeLocalAiConfig}
+            onNotify={notify}
+          />
+        )}
+      </Layout>
+
+      <ToastStack
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+      <ConfirmModal state={confirmState} onClose={() => setConfirmState(null)} />
+    </>
   );
 }
 

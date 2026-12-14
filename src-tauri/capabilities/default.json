@@ -11,6 +11,8 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
+        { "url": "https://www.pen.go.kr/*" },
+        { "url": "https://home.pen.go.kr/*" },
         { "url": "https://*.pen.go.kr/*" },
         { "url": "https://pen.neis.go.kr/*" },
         { "url": "https://www.law.go.kr/*" },

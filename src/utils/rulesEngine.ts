@@ -1,5 +1,5 @@
 import { RANK_SCORE_COLUMNS, RANK_SCORE_TABLE } from '../data/rankTable';
-import { ROLE_GRADE_POINT_SPECS } from '../data/regulations';
+import { PREFERENTIAL_OPTIONS_BY_ROLE, ROLE_GRADE_POINT_SPECS } from '../data/regulations';
 import { OFFICE_ZONE_COUNT } from '../data/schools';
 import {
   AuditIssue,
@@ -180,7 +180,7 @@ export function calculateGradePoint(
     appliedGrade,
     isRegularDue,
     requiredYears,
-    note,
+    note: `${note} [${spec.pdfRef}]`,
   };
 }
 
@@ -210,6 +210,20 @@ export function validateBonusPoints(
 
   // 1. 전보우대 중복 금지 (택1)
   const prefItems = items.filter((i) => i.key === 'preferential');
+  const allowedPrefs = PREFERENTIAL_OPTIONS_BY_ROLE[role] ?? [];
+  const prefPdfRef =
+    role === '보건'
+      ? '인사관리세부기준 제40조②2)6) (p.18)'
+      : role === '영양'
+      ? '인사관리세부기준 제47조②2)3) (p.20)'
+      : role === '사서'
+      ? '인사관리세부기준 제53조②2)3) (p.22)'
+      : role === '특수'
+      ? '인사관리세부기준 제25조②2)4) (p.12)'
+      : role === '유치원특수'
+      ? '인사관리세부기준 제33조②2)3) (p.15)'
+      : '인사관리세부기준 제9조②2)5) (p.4) / 서류작성요령 p.5, p.47';
+
   if (prefItems.length > 1) {
     issues.push({
       id: 'bonus-pref-dup',
@@ -217,9 +231,34 @@ export function validateBonusPoints(
       code: 'BONUS_PREF_DUP',
       category: '전보우대 중복',
       message: `전보우대 가산점이 ${prefItems.length}건 입력되었습니다. 전보우대는 중복 적용할 수 없습니다(택 1).`,
-      ruleBasis: '인사관리세부기준 제9조제2항제2호5) / 서류작성요령 p.5, p.47',
+      ruleBasis: prefPdfRef,
       suggestion: '가장 점수가 높은 1개 전보우대 항목만 남기고 나머지는 삭제하세요.',
     });
+  }
+
+  for (const pf of prefItems) {
+    if (pf.subType && allowedPrefs.length > 0 && !allowedPrefs.some((a) => a.id === pf.subType)) {
+      issues.push({
+        id: `pref-role-mismatch-${pf.id}`,
+        severity: 'error',
+        code: 'BONUS_PREF_ROLE_MISMATCH',
+        category: '직급별 전보우대 오류',
+        message: `'${role}' 직급에서는 "${pf.label}" 전보우대 항목이 인정되지 않습니다.`,
+        ruleBasis: prefPdfRef,
+        suggestion: `${role} 직급의 세부기준에 명시된 전보우대 항목으로 변경하세요.`,
+      });
+    }
+    if (pf.subType === 'elderly_55' && typeof context.ageAsOf20270301 === 'number' && context.ageAsOf20270301 < 55) {
+      issues.push({
+        id: `elderly-ineligible-${pf.id}`,
+        severity: 'error',
+        code: 'BONUS_ELDERLY_AGE',
+        category: '고령자 우대 연령 미달',
+        message: `${role} 고령자 전보우대 요건(2027.1.1. 기준 만 55세 이상)을 충족하지 않습니다 (입력 연령 만 ${context.ageAsOf20270301}세).`,
+        ruleBasis: prefPdfRef,
+        suggestion: '2027.1.1. 기준 만 55세 미만인 경우 고령자 전보우대를 제외하세요.',
+      });
+    }
   }
 
   // 교직수당가산금(1) 자격 교차 점검
@@ -242,8 +281,15 @@ export function validateBonusPoints(
     }
   }
 
-  // 2. 표창 최상위 1종만 적용
+  // 2. 표창 최상위 1종만 적용 + 직급별 상한(영양·사서 1점 / 그외 2점)
   const awards = items.filter((i) => i.key === 'award');
+  const awardMax = role === '영양' || role === '사서' ? 1.0 : 2.0;
+  const awardRef =
+    role === '영양'
+      ? '인사관리세부기준 제47조②2)1) (p.19: 국무총리↑ 1 / 장관·교육감·교육장 0.5)'
+      : role === '사서'
+      ? '인사관리세부기준 제53조②2)1) (p.22: 국무총리↑ 1 / 장관·교육감·교육장 0.5)'
+      : '인사관리세부기준 제9조②2)1) (p.4: 국무총리↑ 2 / 장관·교육감·교육장 1)';
   if (awards.length > 1) {
     issues.push({
       id: 'bonus-award-dup',
@@ -251,9 +297,25 @@ export function validateBonusPoints(
       code: 'BONUS_AWARD_DUP',
       category: '표창 중복',
       message: `표창 가산점이 ${awards.length}건 입력되었습니다. 현임교 근무기간 중 최상위 1종만 적용해야 합니다.`,
-      ruleBasis: '인사관리세부기준 제9조제2항제2호1)',
+      ruleBasis: awardRef,
       suggestion: '현임교 재직 중 받은 최상위 표창 1건만 남기세요.',
     });
+  }
+  for (const aw of awards) {
+    if (aw.score > awardMax + 1e-9) {
+      issues.push({
+        id: `bonus-award-cap-${aw.id}`,
+        severity: 'error',
+        code: 'BONUS_AWARD_CAP',
+        category: '표창 배점 초과',
+        message: `${role} 직급 표창 상한은 ${awardMax}점입니다 (현재 ${aw.score}점).`,
+        ruleBasis: awardRef,
+        suggestion:
+          role === '영양' || role === '사서'
+            ? '영양·사서는 국무총리↑ 1점, 장관·교육감·교육장 0.5점으로 수정하세요.'
+            : '표창 배점(국무총리↑ 2점, 장관·교육감·교육장 1점)을 확인하세요.',
+      });
+    }
   }
 
   // 3. 소년체전 유공 최상위 1종만 적용
@@ -314,6 +376,17 @@ export function validateBonusPoints(
       suggestion: '중복 적용 항목을 제거하세요.',
     });
   }
+  if (yeongdo.length > 0 && (role === '보건' || role === '영양' || role === '사서')) {
+    issues.push({
+      id: 'bonus-yeongdo-role',
+      severity: 'error',
+      code: 'BONUS_YEONGDO_ROLE_MISMATCH',
+      category: '직급별 가산점 오류',
+      message: `서부 영도구 근무경력 가산점은 초등·유치원·특수(유특)·수석에 규정되어 있으며, '${role}' 세부기준에는 해당 가산점이 없습니다.`,
+      ruleBasis: `${ROLE_GRADE_POINT_SPECS[role].pdfRef}`,
+      suggestion: `${role} 세부기준에 있는 가산점 항목만 남기세요.`,
+    });
+  }
   if (yeongdo.length > 0 && context.scope === '청간') {
     issues.push({
       id: 'bonus-yeongdo-scope',
@@ -321,7 +394,7 @@ export function validateBonusPoints(
       code: 'BONUS_YEONGDO_SCOPE',
       category: '적용범위 오류',
       message: '서부 영도구 학교 근무경력 가산점은 "관내 전보" 시에만 적용되며, 청간전보에는 적용할 수 없습니다.',
-      ruleBasis: '인사관리세부기준 제9조제2항제2호10)',
+      ruleBasis: '인사관리세부기준 제9조②2)10) (p.5)',
       suggestion: '청간전보 내신서에서는 영도구 근무 가산점을 제외하세요.',
     });
   }
@@ -503,7 +576,9 @@ export function validateBonusPoints(
   }
 
   if (role === '사서') {
-    const researchSum = items.filter((i) => i.key === 'research_school').reduce((a, b) => a + b.score, 0);
+    const researchSum = items
+      .filter((i) => i.key === 'research_school' || i.key === 'librarian_research_school')
+      .reduce((a, b) => a + b.score, 0);
     if (researchSum > 1.0 + 1e-9) {
       issues.push({
         id: 'lib-research-cap1',
@@ -511,8 +586,221 @@ export function validateBonusPoints(
         code: 'LIB_RESEARCH_CAP1',
         category: '사서 연구학교 상한',
         message: '사서교사 연구학교 근무경력 가산점은 1점을 초과할 수 없습니다.',
-        ruleBasis: '인사관리세부기준 제53조제2항제2호',
+        ruleBasis: '인사관리세부기준 제53조②2)2) (p.22)',
         suggestion: '1.0점 이내로 조정하세요.',
+      });
+    }
+    for (const lr of items.filter((i) => i.key === 'librarian_research_school')) {
+      if (lr.periodStart && lr.periodStart < '2027-03-01') {
+        issues.push({
+          id: `lib-res-date-${lr.id}`,
+          severity: 'warning',
+          code: 'LIB_RESEARCH_EFFECTIVE',
+          category: '시행일 확인',
+          message: '사서교사 연구학교 가산점은 2027.3.1. 이후 근무 교사부터 적용됩니다.',
+          ruleBasis: '2027 인사관리세부기준 제53조②2)2) (p.22, 신설 26.8.11.)',
+          suggestion: '2027.3.1. 이전 근무경력이라면 제외하세요.',
+        });
+      }
+    }
+  }
+
+  // 유치원(제18조) · 유치원특수(제33조) 검증
+  if (role === '유치원' || role === '유치원특수') {
+    const singleItems = items.filter((i) => i.key === 'kinder_single_center');
+    const dispatchItems = items.filter((i) => i.key === 'kinder_dispatch');
+    const newKinderItems = items.filter((i) => i.key === 'kinder_new_school');
+    const openPrepItems = items.filter((i) => i.key === 'kinder_opening_prep');
+
+    for (const s of singleItems) {
+      for (const d of dispatchItems) {
+        if (periodsOverlap(s.periodStart, s.periodEnd, d.periodStart, d.periodEnd)) {
+          issues.push({
+            id: `kinder-single-disp-${s.id}-${d.id}`,
+            severity: 'error',
+            code: 'KINDER_SINGLE_DISPATCH_DUP',
+            category: '유치원 가산점 중복금지',
+            message: '단설유치원 근무경력과 시교육청 파견 근무경력은 중복 적용이 금지됩니다.',
+            ruleBasis:
+              role === '유치원'
+                ? '인사관리세부기준 제18조①2)3) (p.9)'
+                : '인사관리세부기준 제33조②2)7) (p.15)',
+            suggestion: '동일 기간 중복 시 1개 항목만 선택하세요.',
+          });
+        }
+      }
+      if (role === '유치원') {
+        for (const h of headItems) {
+          if (
+            periodsOverlap(s.periodStart, s.periodEnd, h.periodStart, h.periodEnd) &&
+            s.score + h.score > 2.0 + 1e-9 &&
+            (!s.periodStart || s.periodStart.slice(0, 4) === h.periodStart?.slice(0, 4))
+          ) {
+            issues.push({
+              id: `kinder-head-single-${s.id}-${h.id}`,
+              severity: 'warning',
+              code: 'KINDER_HEAD_SINGLE_CAP2',
+              category: '유치원 연 2점 상한',
+              message: `단설유치원(1호)과 보직교사(7호) 중복 시 연 2.0점을 초과할 수 없습니다(현재 합 ${(s.score + h.score).toFixed(1)}점).`,
+              ruleBasis: '인사관리세부기준 제18조①2)7) (p.10)',
+              suggestion: '2022.3.1. 이후 중복 시 연간 2.0점 이하가 되도록 조정하세요.',
+            });
+          }
+        }
+      }
+    }
+
+    for (const h of headItems) {
+      for (const n of [...newKinderItems, ...openPrepItems]) {
+        if (periodsOverlap(h.periodStart, h.periodEnd, n.periodStart, n.periodEnd)) {
+          issues.push({
+            id: `kinder-head-new-${h.id}-${n.id}`,
+            severity: 'error',
+            code: 'KINDER_HEAD_NEW_DUP',
+            category: '유치원 보직 중복금지',
+            message: `유치원 보직교사는 신설유치원 근무·개원업무 추진위원 가산점과 중복할 수 없습니다.`,
+            ruleBasis:
+              role === '유치원'
+                ? '인사관리세부기준 제18조①2)7) (p.10)'
+                : '인사관리세부기준 제33조②2)10) (p.16)',
+            suggestion: '보직교사와 신설·개원 가산점 중 1개만 적용하세요.',
+          });
+        }
+      }
+    }
+
+    const kinderNewSum = newKinderItems.reduce((a, b) => a + b.score, 0);
+    if (kinderNewSum > 2.0 + 1e-9) {
+      issues.push({
+        id: 'kinder-new-cap2',
+        severity: 'error',
+        code: 'KINDER_NEW_CAP2',
+        category: '상한점 초과',
+        message: `신설유치원 근무경력 가산점(${kinderNewSum.toFixed(1)}점)은 2.0점을 초과할 수 없습니다.`,
+        ruleBasis: '인사관리세부기준 제18조①2)5) (p.9) / 제33조②2)8) (p.15)',
+        suggestion: '2.0점 이하로 정정하세요.',
+      });
+    }
+
+    const inclusiveSum = items.filter((i) => i.key === 'kinder_inclusive').reduce((a, b) => a + b.score, 0);
+    if (inclusiveSum > 1.2 + 1e-9) {
+      issues.push({
+        id: 'kinder-incl-cap',
+        severity: 'error',
+        code: 'KINDER_INCLUSIVE_CAP',
+        category: '통합학급 상한 초과',
+        message: `통합학급 담임 가산점(${inclusiveSum.toFixed(2)}점)이 상한(특수학급 유 1.0 / 무 1.2)을 초과했습니다.`,
+        ruleBasis: '인사관리세부기준 제18조①2)4) (p.9)',
+        suggestion: '특수학급 있는 원 1.0점, 없는 원 1.2점 이내로 수정하세요.',
+      });
+    }
+  }
+
+  // 특수 · 유치원특수 공통 검증 (제25조, 제33조)
+  if (role === '특수' || role === '유치원특수') {
+    const specialCareerSum = items.filter((i) => i.key === 'special_edu_career').reduce((a, b) => a + b.score, 0);
+    if (specialCareerSum > 3.0 + 1e-9) {
+      issues.push({
+        id: 'spec-career-cap3',
+        severity: 'error',
+        code: 'SPEC_CAREER_CAP3',
+        category: '특수경력 상한 초과',
+        message: `특수학교·특수학급·순회교사 경력 합계(${specialCareerSum.toFixed(1)}점)가 상한 3.0점을 초과했습니다.`,
+        ruleBasis: role === '특수' ? '세부기준 제25조②2)2) (p.11)' : '세부기준 제33조②2)2) (p.15)',
+        suggestion: '3.0점 이내로 조정하세요.',
+      });
+    }
+
+    const crowdedItems = items.filter((i) => i.key === 'special_crowded_class');
+    const crowdedSum = crowdedItems.reduce((a, b) => a + b.score, 0);
+    const crowdedMax = role === '특수' ? 3.0 : 2.0;
+    if (crowdedSum > crowdedMax + 1e-9) {
+      issues.push({
+        id: 'spec-crowded-cap',
+        severity: 'error',
+        code: role === '특수' ? 'SPEC_CROWDED_CAP3' : 'KINDER_SPEC_CROWDED_CAP2',
+        category: '과밀학급 상한 초과',
+        message: `${role} 과밀학급 담임 가산점(${crowdedSum.toFixed(1)}점)이 상한 ${crowdedMax.toFixed(1)}점을 초과했습니다.`,
+        ruleBasis: role === '특수' ? '세부기준 제25조②2)15) (p.13)' : '세부기준 제33조②2)12) (p.16)',
+        suggestion: `상한 ${crowdedMax.toFixed(1)}점 이내로 정정하세요.`,
+      });
+    }
+    for (const cr of crowdedItems) {
+      if (cr.periodStart && cr.periodStart < '2026-03-01') {
+        issues.push({
+          id: `spec-crowded-date-${cr.id}`,
+          severity: 'warning',
+          code: 'SPEC_CROWDED_DATE',
+          category: '시행일 확인',
+          message: '과밀학급 담임교사 가산점은 2026.3.1.부터 적용(순회학생 제외, 한시적 기간제 배치학급 불가)됩니다.',
+          ruleBasis: role === '특수' ? '세부기준 제25조②2)15) (p.13)' : '세부기준 제33조②2)12) (p.16)',
+          suggestion: '2026.3.1. 이전 기간은 제외하세요.',
+        });
+      }
+    }
+  }
+
+  // 보건교사 검증 (제40조 p.17~18)
+  if (role === '보건') {
+    const dualSum = items.filter((i) => i.key === 'health_dual_school').reduce((a, b) => a + b.score, 0);
+    if (dualSum > 3.0 + 1e-9) {
+      issues.push({
+        id: 'health-dual-cap3',
+        severity: 'error',
+        code: 'HEALTH_DUAL_CAP3',
+        category: '상한점 초과',
+        message: '보건 2개교 겸임 근무경력은 3.0점을 초과할 수 없습니다.',
+        ruleBasis: '인사관리세부기준 제40조②2)1) (p.17)',
+        suggestion: '3.0점 이내로 조정하세요.',
+      });
+    }
+    const perfItems = items.filter((i) => i.key === 'health_research_perf');
+    if (perfItems.length > 1) {
+      issues.push({
+        id: 'health-perf-dup',
+        severity: 'error',
+        code: 'HEALTH_RESEARCH_PERF_DUP',
+        category: '연구실적 중복',
+        message: '보건 연구실적은 현임교 근무기간 중 최상위 실적 1종만 적용할 수 있습니다.',
+        ruleBasis: '인사관리세부기준 제40조②2)3) (p.17)',
+        suggestion: '최상위 실적 1종만 남기세요.',
+      });
+    }
+    const societySum = items.filter((i) => i.key === 'health_society').reduce((a, b) => a + b.score, 0);
+    if (societySum > 2.0 + 1e-9) {
+      issues.push({
+        id: 'health-soc-cap2',
+        severity: 'error',
+        code: 'HEALTH_SOCIETY_CAP2',
+        category: '상한점 초과',
+        message: '보건(성)교육연구회 활동 경력은 2.0점을 초과할 수 없습니다.',
+        ruleBasis: '인사관리세부기준 제40조②2)9) (p.18)',
+        suggestion: '2.0점 이내로 조정하세요.',
+      });
+    }
+    for (const inf of items.filter((i) => i.key === 'health_infectious')) {
+      if (inf.periodEnd && inf.periodEnd > '2023-02-28') {
+        issues.push({
+          id: `health-inf-sunset-${inf.id}`,
+          severity: 'warning',
+          code: 'HEALTH_INFECTIOUS_SUNSET',
+          category: '인정기간 확인',
+          message: '감염병관리체계 보고학교 가산점은 2017.3.1.~2023.2.28. 취득 가산점만 인정됩니다.',
+          ruleBasis: '인사관리세부기준 제40조②2)7) (p.18)',
+          suggestion: '2023.2.28. 이후 기간은 산입할 수 없습니다.',
+        });
+      }
+    }
+    const hNewSum = items.filter((i) => i.key === 'health_new_school').reduce((a, b) => a + b.score, 0);
+    if (hNewSum > 0.5 + 1e-9) {
+      issues.push({
+        id: 'health-new-cap',
+        severity: 'error',
+        code: 'HEALTH_NEW_CAP',
+        category: '상한점 초과',
+        message: '보건 신설학교 근무경력은 최초 1년에 한하여 0.5점만 인정됩니다.',
+        ruleBasis: '인사관리세부기준 제40조②2)11) (p.18)',
+        suggestion: '0.5점으로 정정하세요.',
       });
     }
   }

@@ -1,18 +1,14 @@
 import React, { useState } from 'react';
 import { ClipboardCopy, ExternalLink, FileDown, FolderDown, Globe, Terminal } from 'lucide-react';
 import { PEN_RESOURCES, PORTAL_SHORTCUTS } from '../data/resources';
-import { isTauriEnvironment, openExternalUrl } from '../utils/openExternal';
+import { copyToClipboard, openExternalUrl } from '../utils/nativeBridge';
 
-export const ResourceHub: React.FC = () => {
+interface ResourceHubProps {
+  onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
+}
+
+export const ResourceHub: React.FC<ResourceHubProps> = ({ onNotify }) => {
   const [catFilter, setCatFilter] = useState<string>('ALL');
-  const [copiedCmd, setCopiedCmd] = useState(false);
-
-  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, url: string) => {
-    if (isTauriEnvironment()) {
-      e.preventDefault();
-      void openExternalUrl(url);
-    }
-  };
 
   const filtered = PEN_RESOURCES.filter(
     (r) => catFilter === 'ALL' || r.category === catFilter
@@ -20,77 +16,95 @@ export const ResourceHub: React.FC = () => {
 
   const psCommand = `powershell -ExecutionPolicy Bypass -File ".\\scripts\\download_pen_docs.ps1"`;
 
+  const handleOpenExternal = async (url: string, label: string) => {
+    try {
+      await openExternalUrl(url);
+      onNotify('info', `기본 웹 브라우저에서 열었습니다: ${label}`);
+    } catch (err) {
+      onNotify(
+        'error',
+        `외부 링크 열기 실패: ${err instanceof Error ? err.message : '알 수 없는 오류'}`
+      );
+    }
+  };
+
+  const handleCopyCommand = async () => {
+    const ok = await copyToClipboard(psCommand);
+    onNotify(
+      ok ? 'success' : 'error',
+      ok ? '일괄 다운로드 PowerShell 명령어를 복사했습니다.' : '복사에 실패했습니다.'
+    );
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-navy-900 to-busan-700 text-white rounded-2xl p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-navy-900 text-white border border-navy-900 rounded p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs bg-white/15 px-2.5 py-1 rounded-full font-semibold">
+          <div className="inline-flex items-center gap-1.5 text-xs bg-navy-800 border border-navy-600 px-2.5 py-0.5 rounded font-bold text-blue-200">
             <FolderDown className="w-3.5 h-3.5" />
             부산광역시교육청 초·중등인사 자료실 (mi=31203&amp;bbsId=2596) 연계
           </div>
-          <h2 className="text-xl font-extrabold">공식 자료 원클릭 다운로드 &amp; 포털 링크 허브</h2>
+          <h2 className="text-lg font-extrabold">공식 자료 원클릭 다운로드 &amp; 포털 링크 허브</h2>
           <p className="text-xs text-blue-100">
-            실제 부산시교육청 게시판에서 검증한 첨부파일 직접 다운로드 URL과 게시글 원문을 바로 열 수 있습니다.
+            검증된 시교육청 첨부파일 직접 다운로드 링크와 관련 행정 포털을 시스템 기본 브라우저로 즉시 엽니다.
           </p>
         </div>
-        <a
-          href="https://www.pen.go.kr/dep10/na/ntt/selectNttList.do?mi=31203&bbsId=2596"
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) =>
-            handleLinkClick(e, 'https://www.pen.go.kr/dep10/na/ntt/selectNttList.do?mi=31203&bbsId=2596')
+        <button
+          type="button"
+          onClick={() =>
+            void handleOpenExternal(
+              'https://www.pen.go.kr/dep10/na/ntt/selectNttList.do?mi=31203&bbsId=2596',
+              '부산시교육청 초·중등인사 자료실'
+            )
           }
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white text-navy-900 font-bold text-xs rounded-xl shadow hover:bg-blue-50"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white text-navy-900 font-bold text-xs rounded border border-slate-300 hover:bg-blue-50"
         >
           <Globe className="w-4 h-4" />
           시교육청 인사자료실 전체 보기
           <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        </button>
       </div>
 
       {/* Bulk PowerShell Script Box */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+      <div className="bg-white border border-slate-300 rounded p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-navy-900" />
-            <h3 className="text-sm font-bold text-slate-900">
+            <h3 className="text-sm font-extrabold text-navy-900">
               공개자료 PC 일괄 다운로드 스크립트 (scripts/download_pen_docs.ps1)
             </h3>
           </div>
           <button
             type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(psCommand);
-              setCopiedCmd(true);
-              setTimeout(() => setCopiedCmd(false), 2000);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg"
+            onClick={() => void handleCopyCommand()}
+            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded"
           >
             <ClipboardCopy className="w-3.5 h-3.5" />
-            {copiedCmd ? '명령어 복사됨!' : '실행 명령 복사'}
+            실행 명령 복사
           </button>
         </div>
-        <p className="text-xs text-slate-600">
-          업무용 PC의 폴더(`d:\서부교육지원청_전보관련`)에서 아래 명령을 실행하면 2027학년도 인사관리기준, 세부기준, 전보서류작성요령, 초빙요령, 승진요령(엑셀 포함), 시도간교류 현황, 전문상담 지침, 계약제교원 지침을 <code className="bg-slate-100 px-1 rounded">docs/official/</code> 폴더에 한 번에 내려받습니다.
+        <p className="text-xs text-slate-700">
+          프로젝트 폴더에서 아래 PowerShell 명령을 실행하면 2027학년도 인사관리기준·세부기준·전보서류작성요령·초빙·승진요령·시도간교류·전문상담·계약제교원 지침을{' '}
+          <code className="bg-slate-100 border border-slate-300 px-1 rounded">docs/official/</code>에 일괄 내려받습니다.
         </p>
-        <pre className="bg-slate-900 text-emerald-300 text-xs p-3 rounded-xl overflow-x-auto font-mono">
+        <pre className="bg-slate-900 text-emerald-300 text-xs p-3 rounded overflow-x-auto font-mono">
           {psCommand}
         </pre>
       </div>
 
-      {/* Category Filter + Cards */}
+      {/* Category Filter + Official Document Table/Cards */}
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {['ALL', '공고/요령', '기준/법령', '서식/프로그램'].map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCatFilter(cat)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border ${
+              className={`px-3.5 py-1.5 rounded text-xs font-bold border ${
                 catFilter === cat
                   ? 'bg-navy-900 text-white border-navy-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
               }`}
             >
               {cat === 'ALL' ? '전체 자료' : cat}
@@ -98,66 +112,59 @@ export const ResourceHub: React.FC = () => {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map((item) => (
             <div
               key={item.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between space-y-3"
+              className="bg-white border border-slate-300 rounded p-4 flex flex-col justify-between space-y-3"
             >
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="px-2 py-0.5 rounded bg-blue-50 text-busan-700 font-bold">
+                <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-1.5">
+                  <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-300 text-busan-700 font-bold">
                     {item.category}
                   </span>
-                  <span className="text-slate-400">
+                  <span className="text-slate-500 tabular-nums">
                     {item.date} {item.fileSize ? `· ${item.fileSize}` : ''}
                   </span>
                 </div>
-                <h4 className="text-sm font-bold text-slate-900 leading-snug">{item.title}</h4>
-                <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+                <h4 className="text-sm font-extrabold text-navy-900 leading-snug">{item.title}</h4>
+                <p className="text-xs text-slate-700 leading-relaxed">{item.description}</p>
                 {item.fileName && (
-                  <div className="text-[11px] font-mono text-slate-500 bg-slate-50 p-2 rounded-lg break-all">
+                  <div className="text-[11px] font-mono text-slate-600 bg-[#f8fafc] border border-slate-200 p-2 rounded break-all">
                     {item.fileName}
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+              <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-1.5">
                 {item.directFileUrl && (
-                  <a
-                    href={item.directFileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download
-                    onClick={(e) => handleLinkClick(e, item.directFileUrl!)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-busan-600 hover:bg-busan-700 text-white text-xs font-bold rounded-xl"
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenExternal(item.directFileUrl!, item.fileName ?? item.title)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-busan-600 hover:bg-busan-700 text-white text-xs font-bold rounded"
                   >
                     <FileDown className="w-3.5 h-3.5" />
                     파일 직접받기
-                  </a>
+                  </button>
                 )}
                 {item.fileKeyUrl && (
-                  <a
-                    href={item.fileKeyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => handleLinkClick(e, item.fileKeyUrl!)}
-                    className="inline-flex items-center justify-center gap-1 px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl"
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenExternal(item.fileKeyUrl!, `${item.title} (대체링크)`)}
+                    className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold rounded"
                     title="교육청 fileKey 다운로드"
                   >
                     대체링크
-                  </a>
+                  </button>
                 )}
-                <a
-                  href={item.postUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => handleLinkClick(e, item.postUrl)}
-                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl"
+                <button
+                  type="button"
+                  onClick={() => void handleOpenExternal(item.postUrl, `${item.title} 원문 게시글`)}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-bold rounded"
                 >
                   게시글
                   <ExternalLink className="w-3 h-3" />
-                </a>
+                </button>
               </div>
             </div>
           ))}
@@ -165,26 +172,24 @@ export const ResourceHub: React.FC = () => {
       </div>
 
       {/* Portal Shortcuts */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">
-          5개 교육지원청 · NEIS · 국가법령정보센터 바로가기
+      <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+        <h3 className="text-sm font-extrabold text-navy-900">
+          5개 교육지원청 · 4세대 NEIS · 국가법령정보센터 바로가기
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {PORTAL_SHORTCUTS.map((p) => (
-            <a
+            <button
               key={p.name}
-              href={p.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => handleLinkClick(e, p.url)}
-              className="p-3.5 rounded-xl border border-slate-200 hover:border-busan-500 hover:bg-blue-50/40 transition block space-y-1"
+              type="button"
+              onClick={() => void handleOpenExternal(p.url, p.name)}
+              className="text-left p-3 rounded border border-slate-300 hover:border-busan-600 hover:bg-blue-50/50 transition space-y-1 bg-white"
             >
-              <div className="text-xs font-bold text-navy-900 flex items-center justify-between">
+              <div className="text-xs font-extrabold text-navy-900 flex items-center justify-between gap-1">
                 <span>{p.name}</span>
                 <ExternalLink className="w-3.5 h-3.5 text-busan-600 shrink-0" />
               </div>
-              <div className="text-[11px] text-slate-500">{p.desc}</div>
-            </a>
+              <div className="text-xs text-slate-600">{p.desc}</div>
+            </button>
           ))}
         </div>
       </div>

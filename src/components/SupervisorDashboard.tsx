@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -7,6 +7,7 @@ import {
   Download,
   FileWarning,
   Filter,
+  FlaskConical,
   RotateCcw,
   School,
   Search,
@@ -22,6 +23,8 @@ import {
   SchoolReviewStatus,
   UserMode,
 } from '../types/transfer';
+import { copyToClipboard, saveFileLocally } from '../utils/nativeBridge';
+import { ConfirmDialogState } from './ToastBar';
 
 interface SupervisorDashboardProps {
   office: EducationOffice;
@@ -29,8 +32,11 @@ interface SupervisorDashboardProps {
   records: Record<string, SchoolReviewRecord>;
   onUpdateRecord: (schoolId: string, patch: Partial<SchoolReviewRecord>) => void;
   onBulkResetOffice: (office: EducationOffice) => void;
+  onLoadSampleOffice: (office: EducationOffice) => void;
   onImportRecords: (imported: Record<string, SchoolReviewRecord>) => void;
   onOpenAuditor: () => void;
+  onNotify: (type: 'success' | 'error' | 'info', text: string, canOpenDownloads?: boolean) => void;
+  onRequestConfirm: (dlg: ConfirmDialogState) => void;
 }
 
 const CHECKLIST_LABELS: { key: keyof SchoolChecklistState; label: string }[] = [
@@ -44,10 +50,10 @@ const CHECKLIST_LABELS: { key: keyof SchoolChecklistState; label: string }[] = [
 ];
 
 const STATUS_BADGE: Record<SchoolReviewStatus, string> = {
-  미제출: 'bg-slate-100 text-slate-600 border-slate-300',
-  검토대기: 'bg-blue-50 text-blue-700 border-blue-200',
-  보완요청: 'bg-rose-50 text-rose-700 border-rose-300',
-  검토완료: 'bg-emerald-50 text-emerald-700 border-emerald-300',
+  미제출: 'bg-slate-100 text-slate-700 border-slate-400',
+  검토대기: 'bg-blue-50 text-busan-700 border-busan-500',
+  보완요청: 'bg-rose-50 text-rose-800 border-rose-500',
+  검토완료: 'bg-emerald-50 text-emerald-800 border-emerald-600',
 };
 
 export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
@@ -56,15 +62,22 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   records,
   onUpdateRecord,
   onBulkResetOffice,
+  onLoadSampleOffice,
   onImportRecords,
   onOpenAuditor,
+  onNotify,
+  onRequestConfirm,
 }) => {
   const [search, setSearch] = useState('');
   const [zoneFilter, setZoneFilter] = useState<string>('ALL');
   const [gradeFilter, setGradeFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setZoneFilter('ALL');
+    setSelectedSchoolId(null);
+  }, [office]);
 
   const officeSchools = useMemo(
     () => ELEMENTARY_SCHOOLS.filter((s) => s.office === office),
@@ -129,7 +142,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     const nextChecklist = { ...rec.checklist, [key]: !rec.checklist[key] };
     const checkedCount = Object.values(nextChecklist).filter(Boolean).length;
     let nextStatus = rec.status;
-    if (checkedCount === 7 && rec.errorCount === 0 && rec.status !== '보완요청') {
+    if (userMode === 'supervisor' && checkedCount === 7 && rec.errorCount === 0 && rec.status !== '보완요청') {
       nextStatus = '검토완료';
     } else if (checkedCount > 0 && rec.status === '미제출') {
       nextStatus = '검토대기';
@@ -137,24 +150,32 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     onUpdateRecord(rec.schoolId, { checklist: nextChecklist, status: nextStatus });
   };
 
-  const handleCopySupplementNotice = (rec: SchoolReviewRecord) => {
+  const handleCopySupplementNotice = async (rec: SchoolReviewRecord) => {
     const missingItems = CHECKLIST_LABELS.filter((c) => !rec.checklist[c.key]).map((c) => `- ${c.label}`);
-    const text = `[${OFFICE_LABELS[office]} 2027.3.1.자 전보서류 보완 요청]\n대상학교: ${rec.schoolName} (${rec.zone}구역 / ${rec.grade}급지)\n상태: ${rec.status}\n미비/오류 내역:\n${
+    const text = `[${OFFICE_LABELS[office]} 2027.3.1.자 전보서류 보완 요청]\n대상학교: ${rec.schoolName} (${rec.zone}구역 / ${rec.grade}급지)\n검토상태: ${rec.status}\n미비/오류 내역:\n${
       rec.supplementReason ? rec.supplementReason : '(보완 사유 미입력)'
-    }\n${missingItems.length > 0 ? `\n미확인 서류 항목:\n${missingItems.join('\n')}` : ''}\n※ 비식별 관리번호 기준으로 확인 후 재제출(사송/NEIS 마감취소 후 수정) 바랍니다.`;
-    navigator.clipboard?.writeText(text);
-    setCopiedId(rec.schoolId);
-    setTimeout(() => setCopiedId(null), 2000);
+    }\n${missingItems.length > 0 ? `\n미확인 서류 항목:\n${missingItems.join('\n')}` : ''}\n※ 비식별 관리번호 기준으로 확인 후 재제출(사송 및 NEIS 마감취소 후 수정) 바랍니다.`;
+
+    const ok = await copyToClipboard(text);
+    onNotify(
+      ok ? 'success' : 'error',
+      ok ? `${rec.schoolName} 보완요청서를 클립보드에 복사했습니다.` : '클립보드 복사에 실패했습니다.'
+    );
   };
 
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `전보검토현황_${office}_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportJson = async () => {
+    try {
+      const fileName = `전보검토현황_${office}_${new Date().toISOString().slice(0, 10)}.json`;
+      const bytes = new TextEncoder().encode(JSON.stringify(records, null, 2));
+      const res = await saveFileLocally(fileName, bytes, 'application/json');
+      onNotify(
+        'success',
+        res.savedInTauri ? `저장 완료: ${res.pathOrName}` : `다운로드 시작: ${res.pathOrName}`,
+        res.savedInTauri
+      );
+    } catch (err) {
+      onNotify('error', `현황 백업 저장 실패: ${err instanceof Error ? err.message : '알 수 없는 오류'}`);
+    }
   };
 
   const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -166,152 +187,193 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         const parsed = JSON.parse(String(reader.result));
         if (parsed && typeof parsed === 'object') {
           onImportRecords(parsed);
+          onNotify('success', `[${file.name}] 검토 현황 백업을 성공적으로 불러왔습니다.`);
+        } else {
+          onNotify('error', '올바른 검토현황 JSON 형식이 아닙니다.');
         }
       } catch {
-        alert('올바른 JSON 백업 파일이 아닙니다.');
+        onNotify('error', 'JSON 파일을 파싱하는 중 오류가 발생했습니다.');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleResetOffice = () => {
+    onRequestConfirm({
+      title: '검토 현황 초기화 확인',
+      message: `${OFFICE_LABELS[office]} 관내 학교 검토 체크 내역과 메모를 모두 초기화하시겠습니까?\n(필요 시 먼저 [현황 백업]을 저장해 두세요.)`,
+      confirmLabel: '초기화 실행',
+      onConfirm: () => {
+        onBulkResetOffice(office);
+        onNotify('info', `${OFFICE_LABELS[office]} 검토 현황이 초기화되었습니다.`);
+      },
+    });
+  };
+
+  const handleLoadSample = () => {
+    const hasExisting = mergedRows.some((r) => r.rec.status !== '미제출' || r.rec.memo.trim() !== '');
+    if (!hasExisting) {
+      onLoadSampleOffice(office);
+      onNotify('info', `${OFFICE_LABELS[office]} 예시 체험 데이터(11교)를 불러왔습니다. [초기화]로 언제든 비울 수 있습니다.`);
+      return;
+    }
+    onRequestConfirm({
+      title: '예시 체험 데이터 불러오기',
+      message: `${OFFICE_LABELS[office]}의 기존 입력 내역을 덮어쓰고 예시 체험 데이터(검토완료·보완요청·대기 11교)를 불러올까요?`,
+      confirmLabel: '예시 불러오기',
+      onConfirm: () => {
+        onLoadSampleOffice(office);
+        onNotify('info', `${OFFICE_LABELS[office]} 예시 체험 데이터(11교)를 불러왔습니다.`);
+      },
+    });
   };
 
   const zones = office === '서부' ? [1, 2, 3, 4] : [1, 2, 3, 4, 5];
 
   return (
-    <div className="space-y-6">
-      {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>관내 초등학교 현황</span>
-            <School className="w-4 h-4 text-busan-600" />
+    <div className="space-y-4">
+      {/* Official KPI Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-300 rounded p-4 border-t-4 border-t-navy-900">
+          <div className="flex items-center justify-between text-slate-600 text-xs font-bold">
+            <span>관내 초등학교</span>
+            <School className="w-4 h-4 text-navy-900" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-slate-900">{kpi.total}교</span>
-            <span className="text-xs text-slate-500">({office} {zones.length}개 구역)</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold text-navy-900 tabular-nums">{kpi.total}교</span>
+            <span className="text-xs text-slate-500">({office} {zones.length}구역)</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500">
-            검토완료 {kpi.completed}교 · 대기 {kpi.waiting}교
+          <div className="mt-1 text-xs text-slate-600 tabular-nums">
+            완료 {kpi.completed}교 / 대기 {kpi.waiting}교
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>검토 완료율</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="bg-white border border-slate-300 rounded p-4 border-t-4 border-t-emerald-700">
+          <div className="flex items-center justify-between text-slate-600 text-xs font-bold">
+            <span>서류검토 완료율</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-emerald-700">
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold text-emerald-800 tabular-nums">
               {kpi.total ? Math.round((kpi.completed / kpi.total) * 100) : 0}%
             </span>
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 tabular-nums">
               ({kpi.completed}/{kpi.total}교)
             </span>
           </div>
-          <div className="mt-2 w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+          <div className="mt-2 w-full bg-slate-200 h-2 rounded-sm overflow-hidden">
             <div
-              className="bg-emerald-500 h-full transition-all"
+              className="bg-emerald-700 h-full transition-all"
               style={{ width: `${kpi.total ? (kpi.completed / kpi.total) * 100 : 0}%` }}
             />
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>보완요청 / 탐지 오류</span>
-            <FileWarning className="w-4 h-4 text-rose-600" />
+        <div className="bg-white border border-slate-300 rounded p-4 border-t-4 border-t-rose-700">
+          <div className="flex items-center justify-between text-slate-600 text-xs font-bold">
+            <span>보완요청 · 탐지 오류</span>
+            <FileWarning className="w-4 h-4 text-rose-700" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-rose-600">{kpi.supplement}교</span>
-            <span className="text-xs text-rose-500 font-semibold">오류 누적 {kpi.errors}건</span>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold text-rose-700 tabular-nums">{kpi.supplement}교</span>
+            <span className="text-xs text-rose-700 font-bold tabular-nums">오류 {kpi.errors}건</span>
           </div>
-          <div className="mt-2">
+          <div className="mt-1">
             <button
               type="button"
               onClick={onOpenAuditor}
-              className="text-xs font-semibold text-busan-600 hover:underline"
+              className="text-xs font-bold text-busan-600 hover:underline"
             >
-              서류 오류 자동검토기 바로가기 →
+              서류 오류 자동검토기로 이동 →
             </button>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>핵심 전보일정</span>
-            <CalendarClock className="w-4 h-4 text-amber-600" />
+        <div className="bg-white border border-slate-300 rounded p-4 border-t-4 border-t-amber-600">
+          <div className="flex items-center justify-between text-slate-600 text-xs font-bold">
+            <span>핵심 전보일정 안내</span>
+            <CalendarClock className="w-4 h-4 text-amber-700" />
           </div>
-          <div className="mt-2 text-sm font-bold text-slate-900">
+          <div className="mt-1.5 text-[13px] font-bold text-slate-900">
             1차 사송·충원: 12.17.(목)
           </div>
-          <div className="text-xs text-slate-600 mt-1">
-            최종마감: 12.30.(수) · 대사: 1.5./1.8.
+          <div className="text-xs text-slate-600 mt-0.5">
+            최종마감: 12.30.(수) / 대사: 1.5.·1.8.
           </div>
-          <div className="text-xs text-amber-700 font-semibold mt-1">
+          <div className="text-xs text-amber-800 font-bold mt-0.5">
             NEIS 전보 시행: 2027.1.20.(수)
           </div>
         </div>
       </div>
 
-      {/* Main Split View: School Matrix + Detail Review Drawer */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Left: School Review Matrix */}
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      {/* Main Split View */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        {/* Left: School List */}
+        <div className="xl:col-span-7 bg-white border border-slate-300 rounded flex flex-col">
+          <div className="px-4 py-3 border-b border-slate-300 bg-[#f8fafc] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {OFFICE_LABELS[office]} 학교별 전보서류 검토 현황
+              <h2 className="text-sm font-extrabold text-navy-900">
+                {OFFICE_LABELS[office]} 학교별 전보서류 접수·검토 대장
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-600">
                 {userMode === 'supervisor'
-                  ? '장학사 전용: 학교 선택 후 7종 서류 체크, 보완요청 공문 문구 생성, 상태 확정이 가능합니다.'
-                  : '실무사 보조모드: 학교별 접수 서류 사전 체크 및 오류 건수 기록 후 장학사께 보고하세요.'}
+                  ? '장학사 모드: 7종 서류 확인, 상태 최종 확정(검토완료/보완요청), 보완요청서 발급'
+                  : '실무사 모드: 사송·NEIS 서류 1차 사전검토 및 특이사항 기록 후 장학사 보고'}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 no-print">
               <button
                 type="button"
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg"
+                onClick={() => void handleExportJson()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5 text-navy-900" />
                 현황 백업
               </button>
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
+              <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-navy-900" />
                 불러오기
                 <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
               </label>
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm(`${OFFICE_LABELS[office]} 검토 현황을 초기 상태로 되돌리시겠습니까?`)) {
-                    onBulkResetOffice(office);
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg"
+                onClick={handleLoadSample}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 rounded"
+                title="가상 예시 데이터로 대시보드 체험하기"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                초기화
+                <FlaskConical className="w-3.5 h-3.5" />
+                예시 체험
               </button>
+              {userMode === 'supervisor' && (
+                <button
+                  type="button"
+                  onClick={handleResetOffice}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-rose-50 border border-rose-300 hover:bg-rose-100 text-rose-800 rounded"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  초기화
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Filters */}
-          <div className="p-3 bg-slate-50 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {/* Search & Filter Bar */}
+          <div className="p-2.5 bg-slate-100 border-b border-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="relative col-span-2 sm:col-span-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
               <input
                 type="text"
                 placeholder="학교명 검색..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-busan-500"
+                className="w-full pl-8 pr-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
               />
             </div>
             <select
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+              className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
             >
               <option value="ALL">전체 구역</option>
               {zones.map((z) => (
@@ -323,7 +385,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <select
               value={gradeFilter}
               onChange={(e) => setGradeFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+              className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
             >
               <option value="ALL">전체 급지</option>
               {(['가', '나', '다', '라'] as const).map((g) => (
@@ -335,7 +397,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+              className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
             >
               <option value="ALL">전체 상태</option>
               {(['미제출', '검토대기', '보완요청', '검토완료'] as SchoolReviewStatus[]).map((st) => (
@@ -346,20 +408,19 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             </select>
           </div>
 
-          {/* Table */}
           <div className="overflow-auto max-h-[540px]">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-100 text-slate-600 sticky top-0 z-10 border-b border-slate-200">
+            <table className="gov-table text-[13px]">
+              <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="py-2.5 px-3 font-semibold">학교명</th>
-                  <th className="py-2.5 px-2 font-semibold text-center">구역</th>
-                  <th className="py-2.5 px-2 font-semibold text-center">급지</th>
-                  <th className="py-2.5 px-2 font-semibold text-center">서류체크</th>
-                  <th className="py-2.5 px-2 font-semibold text-center">오류/경고</th>
-                  <th className="py-2.5 px-3 font-semibold text-center">검토상태</th>
+                  <th className="py-2 px-3 text-left">학교명</th>
+                  <th className="py-2 px-2 text-center">구역</th>
+                  <th className="py-2 px-2 text-center">급지</th>
+                  <th className="py-2 px-2 text-center">체크</th>
+                  <th className="py-2 px-2 text-center">오류</th>
+                  <th className="py-2 px-2 text-center">검토상태</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {filteredRows.map(({ school, rec }) => {
                   const checkedCount = Object.values(rec.checklist).filter(Boolean).length;
                   const isSelected = selectedEntry?.school.id === school.id;
@@ -367,30 +428,22 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     <tr
                       key={school.id}
                       onClick={() => setSelectedSchoolId(school.id)}
-                      className={`cursor-pointer transition ${
-                        isSelected ? 'bg-blue-50/90' : 'hover:bg-slate-50'
-                      }`}
+                      className={`cursor-pointer ${isSelected ? '!bg-blue-100/80' : ''}`}
                     >
-                      <td className="py-2.5 px-3 font-semibold text-slate-800">
+                      <td className="py-2 px-3 font-bold text-slate-900">
                         <div>{school.name}</div>
                         {(school.adjusted2027 || school.notice2028) && (
-                          <div className="text-[10px] font-medium text-amber-700">
+                          <div className="text-[11px] font-semibold text-amber-800">
                             {school.adjusted2027 ?? school.notice2028}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 text-center text-slate-600">{school.zone}구역</td>
-                      <td className="py-2.5 px-2 text-center">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">
-                          {school.grade}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-slate-600">
-                        {checkedCount}/7
-                      </td>
-                      <td className="py-2.5 px-2 text-center">
+                      <td className="py-2 px-2 text-center tabular-nums">{school.zone}구역</td>
+                      <td className="py-2 px-2 text-center font-bold">{school.grade}</td>
+                      <td className="py-2 px-2 text-center font-mono tabular-nums">{checkedCount}/7</td>
+                      <td className="py-2 px-2 text-center tabular-nums">
                         {rec.errorCount > 0 ? (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-xs">
                             <AlertTriangle className="w-3 h-3" />
                             {rec.errorCount}
                           </span>
@@ -398,9 +451,9 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           <span className="text-slate-400">0</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-center">
+                      <td className="py-2 px-2 text-center">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border ${STATUS_BADGE[rec.status]}`}
+                          className={`inline-block px-2 py-0.5 rounded text-xs font-bold border ${STATUS_BADGE[rec.status]}`}
                         >
                           {rec.status}
                         </span>
@@ -410,8 +463,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 })}
                 {filteredRows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
-                      <Filter className="w-6 h-6 mx-auto mb-1 opacity-50" />
+                    <td colSpan={6} className="py-10 text-center text-slate-500">
+                      <Filter className="w-5 h-5 mx-auto mb-1 opacity-50" />
                       조건에 해당하는 학교가 없습니다.
                     </td>
                   </tr>
@@ -421,27 +474,27 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
         </div>
 
-        {/* Right: Selected School Detail Panel */}
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
+        {/* Right: School Detail Inspector */}
+        <div className="xl:col-span-5 bg-white border border-slate-300 rounded p-4 flex flex-col justify-between space-y-3">
           {selectedEntry ? (
             <>
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200">
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-300">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-extrabold text-slate-900">
+                      <h3 className="text-base font-extrabold text-navy-900">
                         {selectedEntry.school.name}
                       </h3>
-                      <span className="text-xs px-2 py-0.5 rounded bg-navy-900 text-white font-semibold">
+                      <span className="text-xs px-2 py-0.5 rounded bg-navy-900 text-white font-bold">
                         {selectedEntry.school.zone}구역 · {selectedEntry.school.grade}급지
                       </span>
                     </div>
                     {selectedEntry.school.note && (
-                      <p className="text-xs text-blue-700 mt-1">{selectedEntry.school.note}</p>
+                      <p className="text-xs text-busan-700 font-medium mt-1">{selectedEntry.school.note}</p>
                     )}
                     {selectedEntry.school.adjusted2027 && (
-                      <p className="text-xs text-amber-700 font-semibold mt-0.5">
-                        2027 급지조정: {selectedEntry.school.adjusted2027} (제7조제2항 경과규정 확인)
+                      <p className="text-xs text-amber-800 font-bold mt-0.5">
+                        2027 급지조정: {selectedEntry.school.adjusted2027} (제7조제2항 확인)
                       </p>
                     )}
                   </div>
@@ -452,21 +505,20 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                         status: e.target.value as SchoolReviewStatus,
                       })
                     }
-                    className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${STATUS_BADGE[selectedEntry.rec.status]}`}
+                    className={`text-xs font-bold px-2.5 py-1.5 rounded border ${STATUS_BADGE[selectedEntry.rec.status]}`}
                   >
                     <option value="미제출">미제출</option>
                     <option value="검토대기">검토대기</option>
                     <option value="보완요청">보완요청</option>
-                    <option value="검토완료">검토완료</option>
+                    <option value="검토완료" disabled={userMode !== 'supervisor'}>
+                      검토완료 {userMode !== 'supervisor' ? '(장학사 전용)' : ''}
+                    </option>
                   </select>
                 </div>
 
-                {/* Applicant & Error counts */}
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-500 block mb-1">
-                      전보대상(명)
-                    </label>
+                    <label className="text-xs font-bold text-slate-600 block mb-1">전보대상(명)</label>
                     <input
                       type="number"
                       min={0}
@@ -476,13 +528,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           applicantCount: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg"
+                      className="w-full px-2.5 py-1.5 text-[13px] border border-slate-300 rounded tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-rose-600 block mb-1">
-                      오류 건수
-                    </label>
+                    <label className="text-xs font-bold text-rose-700 block mb-1">오류 건수</label>
                     <input
                       type="number"
                       min={0}
@@ -492,13 +542,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           errorCount: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-sm border border-rose-200 rounded-lg text-rose-700 font-bold"
+                      className="w-full px-2.5 py-1.5 text-[13px] border border-rose-300 rounded text-rose-700 font-bold tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-semibold text-amber-600 block mb-1">
-                      경고 건수
-                    </label>
+                    <label className="text-xs font-bold text-amber-700 block mb-1">경고 건수</label>
                     <input
                       type="number"
                       min={0}
@@ -508,33 +556,32 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           warningCount: Math.max(0, Number(e.target.value) || 0),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-sm border border-amber-200 rounded-lg text-amber-700 font-bold"
+                      className="w-full px-2.5 py-1.5 text-[13px] border border-amber-300 rounded text-amber-800 font-bold tabular-nums"
                     />
                   </div>
                 </div>
 
-                {/* 7-Item Checklist */}
                 <div>
-                  <div className="text-xs font-bold text-slate-700 mb-2">
-                    제출 서류 7종 체크리스트 (서류작성요령 p.6 기준)
+                  <div className="text-xs font-bold text-navy-900 mb-1.5">
+                    제출 서류 7종 점검표 (서류작성요령 p.6)
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="border border-slate-300 rounded divide-y divide-slate-200">
                     {CHECKLIST_LABELS.map((item) => (
                       <label
                         key={item.key}
-                        className="flex items-center gap-2.5 p-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer text-xs"
+                        className="flex items-center gap-2.5 px-3 py-2 hover:bg-slate-50 cursor-pointer text-[13px]"
                       >
                         <input
                           type="checkbox"
                           checked={selectedEntry.rec.checklist[item.key]}
                           onChange={() => handleToggleChecklist(selectedEntry.rec, item.key)}
-                          className="rounded text-busan-600 focus:ring-busan-500"
+                          className="rounded text-busan-600"
                         />
                         <span
                           className={
                             selectedEntry.rec.checklist[item.key]
                               ? 'line-through text-slate-400'
-                              : 'text-slate-700 font-medium'
+                              : 'text-slate-800 font-medium'
                           }
                         >
                           {item.label}
@@ -544,10 +591,9 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Quick Rule Citation + Supplement Reason */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-slate-700">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="text-xs font-bold text-navy-900">
                       보완 요청 사유 (비식별 코드 기준)
                     </label>
                     <select
@@ -559,9 +605,9 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           supplementReason: cur ? `${cur}\n${e.target.value}` : e.target.value,
                         });
                       }}
-                      className="text-[11px] border border-slate-300 rounded px-1.5 py-0.5 text-slate-600"
+                      className="text-xs border border-slate-300 rounded px-2 py-0.5 bg-white text-slate-700"
                     >
-                      <option value="">+ 근거조항 원클릭 삽입</option>
+                      <option value="">+ 근거조항 삽입</option>
                       {REGULATION_ARTICLES.map((art) => (
                         <option key={art.id} value={`[${art.articleNo}] ${art.summary}`}>
                           {art.articleNo} - {art.title}
@@ -576,13 +622,13 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     onChange={(e) =>
                       onUpdateRecord(selectedEntry.school.id, { supplementReason: e.target.value })
                     }
-                    className="w-full p-2.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-busan-500"
+                    className="w-full p-2.5 text-[13px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">
-                    장학사·실무사 내부 검토 메모
+                  <label className="text-xs font-bold text-navy-900 block mb-1">
+                    내부 처리 메모
                   </label>
                   <input
                     type="text"
@@ -591,49 +637,71 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     onChange={(e) =>
                       onUpdateRecord(selectedEntry.school.id, { memo: e.target.value })
                     }
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-1.5 text-[13px] border border-slate-300 rounded"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-400">
+              <div className="pt-3 border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 no-print">
+                <span className="text-xs text-slate-500 tabular-nums">
                   최종수정: {selectedEntry.rec.updatedAt}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopySupplementNotice(selectedEntry.rec)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white rounded-xl shadow-sm"
-                >
-                  <ClipboardCopy className="w-3.5 h-3.5" />
-                  {copiedId === selectedEntry.school.id ? '복사 완료!' : '학교 보완요청서 복사'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {userMode === 'supervisor' && selectedEntry.rec.status !== '검토완료' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateRecord(selectedEntry.school.id, { status: '검토완료' });
+                        onNotify('success', `${selectedEntry.school.name} 서류가 [검토완료]로 확정되었습니다.`);
+                      }}
+                      className="px-3 py-1.5 text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white rounded"
+                    >
+                      검토완료 확정
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopySupplementNotice(selectedEntry.rec)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white rounded"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    보완요청서 복사
+                  </button>
+                </div>
               </div>
             </>
           ) : null}
         </div>
       </div>
 
-      {/* Bottom: 2027 Transfer Timeline */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-        <h3 className="text-sm font-bold text-slate-900 mb-3">
-          2027.3.1.자 초등교원 전보 주요 일정 로드맵
+      {/* Bottom: 2027 Critical Schedule Table */}
+      <div className="bg-white border border-slate-300 rounded p-4">
+        <h3 className="text-sm font-extrabold text-navy-900 mb-2.5">
+          2027.3.1.자 유·초등교원 전보 주요 마일스톤
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-          {TRANSFER_SCHEDULE_2027.filter((s) => s.isCritical).map((s) => (
-            <div
-              key={s.id}
-              className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-busan-500 transition"
-            >
-              <div className="flex items-center justify-between text-[11px] font-bold text-busan-700 mb-1">
-                <span>{s.phase}</span>
-                <span className="px-1.5 py-0.5 bg-blue-100 rounded">{s.actor}</span>
-              </div>
-              <div className="text-xs font-bold text-slate-900 leading-snug">{s.title}</div>
-              <div className="text-[11px] font-semibold text-rose-700 mt-1">{s.dateLabel}</div>
-              <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">{s.notes}</div>
-            </div>
-          ))}
+        <div className="overflow-x-auto">
+          <table className="gov-table text-xs">
+            <thead>
+              <tr>
+                <th className="py-2 px-3 text-left">구분</th>
+                <th className="py-2 px-3 text-left">핵심 업무</th>
+                <th className="py-2 px-3 text-left">기한(예정)</th>
+                <th className="py-2 px-3 text-center">주체</th>
+                <th className="py-2 px-3 text-left">유의사항</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TRANSFER_SCHEDULE_2027.filter((s) => s.isCritical).map((s) => (
+                <tr key={s.id}>
+                  <td className="py-2 px-3 font-bold text-navy-900 whitespace-nowrap">{s.phase}</td>
+                  <td className="py-2 px-3 font-bold text-slate-900">{s.title}</td>
+                  <td className="py-2 px-3 font-bold text-rose-700 whitespace-nowrap">{s.dateLabel}</td>
+                  <td className="py-2 px-3 text-center whitespace-nowrap">{s.actor}</td>
+                  <td className="py-2 px-3 text-slate-700">{s.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

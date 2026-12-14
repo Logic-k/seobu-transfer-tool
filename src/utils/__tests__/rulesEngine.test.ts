@@ -164,3 +164,100 @@ describe('일괄 서류검토 및 충원계획표 산식 검증', () => {
     expect(issues.some((i) => i.severity === 'error')).toBe(false);
   });
 });
+
+import { extractRelevantRegulationContext, validateLocalhostEndpoint } from '../localAi';
+import {
+  ANNEX1_PRINCIPAL_SCHOOLS,
+  ANNEX2_VICE_PRINCIPAL_SCHOOLS,
+  ANNEX4_ALL_KINDERGARTENS,
+  ANNEX5_HEALTH_SCHOOLS,
+  ANNEX6_NUTRITION_SCHOOLS,
+  ANNEX7_LIBRARIAN_SCHOOLS,
+} from '../../data/annexGrades';
+import { ELEMENTARY_SCHOOLS } from '../../data/schools';
+import { PREFERENTIAL_OPTIONS_BY_ROLE } from '../../data/regulations';
+
+describe('로컬 AI 보안 검증 (localhost 전용)', () => {
+  it('127.0.0.1 및 localhost 주소만 허용하고 외부 서버 주소를 차단한다', () => {
+    expect(validateLocalhostEndpoint('http://127.0.0.1:11434/')).toBe('http://127.0.0.1:11434');
+    expect(validateLocalhostEndpoint('http://localhost:1234')).toBe('http://localhost:1234');
+    expect(() => validateLocalhostEndpoint('https://api.openai.com/v1')).toThrow();
+    expect(() => validateLocalhostEndpoint('http://192.168.0.10:11434')).toThrow();
+  });
+
+  it('질문 키워드에 맞는 2027 규정 조문 컨텍스트를 발췌한다', () => {
+    const ctx = extractRelevantRegulationContext('통학차량 담당 교사와 보직교사 중복');
+    expect(ctx).toContain('통학차량');
+  });
+});
+
+describe('2027 세부기준 <별표1~7> 정합성 및 직급별 급지·가산점 검증', () => {
+  it('<별표1~7> 전체 학교·유치원 수가 PDF 원문 소계와 100% 일치한다', () => {
+    expect(ANNEX1_PRINCIPAL_SCHOOLS.filter((s) => s.schoolType === '초등').length).toBe(294);
+    expect(ANNEX1_PRINCIPAL_SCHOOLS.filter((s) => s.schoolType === '단설유치원').length).toBe(36);
+    expect(ANNEX2_VICE_PRINCIPAL_SCHOOLS.filter((s) => s.schoolType === '초등').length).toBe(294);
+    expect(ANNEX2_VICE_PRINCIPAL_SCHOOLS.filter((s) => s.schoolType === '단설유치원').length).toBe(36);
+    expect(ELEMENTARY_SCHOOLS.length).toBe(294);
+    expect(ANNEX4_ALL_KINDERGARTENS.length).toBe(138);
+    expect(ANNEX4_ALL_KINDERGARTENS.filter((k) => k.office === '서부').length).toBe(22);
+    expect(ANNEX5_HEALTH_SCHOOLS.length).toBe(301);
+    expect(ANNEX6_NUTRITION_SCHOOLS.length).toBe(380);
+    expect(ANNEX7_LIBRARIAN_SCHOOLS.length).toBe(294);
+  });
+
+  it('동일 학교(서부 낙동초)의 직급별 급지가 별표마다 정확히 다르다', () => {
+    expect(ELEMENTARY_SCHOOLS.find((s) => s.office === '서부' && s.name === '낙동초')?.grade).toBe('가');
+    expect(ANNEX5_HEALTH_SCHOOLS.find((s) => s.office === '서부' && s.name === '낙동')?.grade).toBe('라');
+    expect(ANNEX6_NUTRITION_SCHOOLS.find((s) => s.office === '서부' && s.name === '낙동')?.grade).toBe('다');
+    expect(ANNEX7_LIBRARIAN_SCHOOLS.find((s) => s.office === '서부' && s.name === '낙동')?.grade).toBe('라');
+  });
+
+  it('보건·영양·사서 전보우대 점수가 PDF(제40·47·53조)와 일치한다', () => {
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['보건'].find((o) => o.id === 'child_1')?.score).toBe(0.5);
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['보건'].find((o) => o.id === 'elderly_55')?.score).toBe(1);
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['보건'].find((o) => o.id === 'elderly_parent')?.score).toBe(0.5);
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['영양'].length).toBe(3);
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['영양'].find((o) => o.id === 'elderly_parent')?.score).toBe(0.5);
+    expect(PREFERENTIAL_OPTIONS_BY_ROLE['사서'].find((o) => o.id === 'elderly_55')?.score).toBe(1);
+  });
+
+  it('직급별 중복금지·상한초과·연령미달 오류를 정확히 탐지한다', () => {
+    const kRes = validateBonusPoints(
+      '유치원',
+      [
+        { id: 'k1', key: 'kinder_single_center', label: '단설', score: 1.5, periodStart: '2026-03-01', periodEnd: '2027-02-28' },
+        { id: 'k2', key: 'kinder_dispatch', label: '파견', score: 1.2, periodStart: '2026-03-01', periodEnd: '2027-02-28' },
+      ],
+      { scope: '관내' }
+    );
+    expect(kRes.issues.some((i) => i.code === 'KINDER_SINGLE_DISPATCH_DUP')).toBe(true);
+
+    const ksRes = validateBonusPoints(
+      '유치원특수',
+      [{ id: 'ks1', key: 'special_crowded_class', label: '과밀학급', score: 2.5, periodStart: '2026-03-01', periodEnd: '2028-02-28' }],
+      { scope: '관내' }
+    );
+    expect(ksRes.issues.some((i) => i.code === 'KINDER_SPEC_CROWDED_CAP2')).toBe(true);
+
+    const nRes = validateBonusPoints(
+      '영양',
+      [{ id: 'n1', key: 'award', label: '표창', score: 2.0 }],
+      { scope: '관내' }
+    );
+    expect(nRes.issues.some((i) => i.code === 'BONUS_AWARD_CAP')).toBe(true);
+
+    const hRes = validateBonusPoints(
+      '보건',
+      [{ id: 'h1', key: 'preferential', label: '고령자', score: 1, subType: 'elderly_55' }],
+      { scope: '관내', ageAsOf20270301: 52 }
+    );
+    expect(hRes.issues.some((i) => i.code === 'BONUS_ELDERLY_AGE')).toBe(true);
+
+    const lRes = validateBonusPoints(
+      '사서',
+      [{ id: 'l1', key: 'librarian_research_school', label: '연구학교', score: 1.5, periodStart: '2027-03-01', periodEnd: '2028-02-28' }],
+      { scope: '관내' }
+    );
+    expect(lRes.issues.some((i) => i.code === 'LIB_RESEARCH_CAP1')).toBe(true);
+  });
+});

@@ -9,6 +9,7 @@ import {
   TransferScope,
 } from '../types/transfer';
 import { anonymizeName } from './rulesEngine';
+import { saveFileLocally } from './nativeBridge';
 
 const VALID_ROLES: TeacherRole[] = [
   '초등',
@@ -124,7 +125,7 @@ export function parseRosterWorkbook(
   return { rows, detectedColumns, anonymizedCount };
 }
 
-export function downloadRosterTemplateExcel(): void {
+export async function downloadRosterTemplateExcel(): Promise<{ savedInTauri: boolean; pathOrName: string }> {
   const sample = [
     {
       관리번호: '교원#01',
@@ -174,7 +175,12 @@ export function downloadRosterTemplateExcel(): void {
   const ws = XLSX.utils.json_to_sheet(sample);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '무기명_전보검토');
-  XLSX.writeFile(wb, '서부교육지원청_무기명_전보검토_표준서식.xlsx');
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  return saveFileLocally(
+    '서부교육지원청_무기명_전보검토_표준서식.xlsx',
+    new Uint8Array(out),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
 
 export function getSampleStaffingPlan(): StaffingPlanRow[] {

@@ -2887,8 +2887,9 @@ dependencies = [
 
 [[package]]
 name = "seobu-transfer-tool"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
+ "reqwest",
  "serde",
  "serde_json",
  "tauri",
