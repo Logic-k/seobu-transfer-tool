@@ -54,6 +54,41 @@ fn validate_localhost_url(base_url: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+fn validate_jev_url(endpoint: &str) -> Result<String, String> {
+    let trimmed = endpoint.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("Jev API 주소는 https:// 만 허용됩니다.".to_string());
+    }
+    let lower = trimmed.to_lowercase();
+    let without_scheme = lower.strip_prefix("https://").unwrap_or("");
+    let host = without_scheme
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("");
+    if host != "api.typesafe.ai" && host != "jevtypesafeai.com" {
+        return Err(format!("허용되지 않은 Jev API 호스트입니다: {host}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn parse_jev_key_file(content: &str) -> Option<String> {
+    let cleaned = content.trim_start_matches('\u{feff}').trim();
+    let first = cleaned.lines().next()?.trim();
+    if first.is_empty() {
+        return None;
+    }
+    if let Some((left, right)) = first.split_once('=') {
+        if !left.trim().is_empty() && !first.starts_with("api_") && !first.starts_with("jv_") {
+            let val = right.trim().trim_matches('"').trim_matches('\'').trim();
+            return if val.is_empty() { None } else { Some(val.to_string()) };
+        }
+    }
+    Some(first.to_string())
+}
+
 fn sanitize_filename(name: &str) -> String {
     let base = PathBuf::from(name)
         .file_name()
@@ -337,6 +372,75 @@ async fn local_ai_chat(
     }
 }
 
+#[tauri::command]
+async fn typesafe_jev_decide(
+    endpoint: String,
+    api_key: String,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let url = validate_jev_url(&endpoint)?;
+    let key = api_key.trim();
+    if key.is_empty() {
+        return Err("TypeSafe API Key를 먼저 입력하세요.".to_string());
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| format!("HTTP 클라이언트 생성 실패: {e}"))?;
+
+    let resp = client
+        .post(&url)
+        .header("Authorization", format!("Bearer {key}"))
+        .header("Content-Type", "application/json")
+        .header("User-Agent", "SeobuTransferTool/1.0.2")
+        .json(&payload)
+        .send()
+        .await
+        .map_err(|e| format!("Jev API 요청 실패: {e}"))?;
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Jev 응답 수신 실패: {e}"))?;
+
+    if !status.is_success() {
+        let preview: String = text.chars().take(300).collect();
+        return Err(format!("Jev API 오류 (HTTP {status}): {preview}"));
+    }
+
+    serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|e| format!("Jev JSON 파싱 실패: {e}"))
+}
+
+#[tauri::command]
+fn detect_local_jev_key() -> Result<Option<String>, String> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p) = exe.parent() {
+            candidates.push(p.join("JEV_Key1.txt"));
+            if let Some(pp) = p.parent() {
+                candidates.push(pp.join("JEV_Key1.txt"));
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("JEV_Key1.txt"));
+    }
+
+    for path in candidates {
+        if path.is_file() {
+            if let Ok(raw) = fs::read_to_string(&path) {
+                if let Some(parsed) = parse_jev_key_file(&raw) {
+                    return Ok(Some(parsed));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -348,7 +452,9 @@ pub fn run() {
             save_to_downloads,
             open_downloads_folder,
             local_ai_list_models,
-            local_ai_chat
+            local_ai_chat,
+            typesafe_jev_decide,
+            detect_local_jev_key
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

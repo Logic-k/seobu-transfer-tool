@@ -22,6 +22,9 @@ docs/official/
 .env
 .env.*
 .tauri/
+JEV_Key*.txt
+*_Key*.txt
+*.secret
 
 # OS & Editor
 .DS_Store

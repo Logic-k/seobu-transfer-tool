@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BookCheck,
   BookOpen,
   Bot,
   Calculator,
@@ -33,6 +34,7 @@ interface LayoutProps {
 
 const NAV_ITEMS: { id: TabId; label: string; sub: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'dashboard', label: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완관리', icon: LayoutDashboard },
+  { id: 'qaAssistant', label: '교원·교장 문의 근거응대', sub: 'PDF 근거·Jev 즉시판별', icon: BookCheck },
   { id: 'regulations', label: '법령·기준·급지 조회', sub: '별표1~9·신구대비·중복표', icon: BookOpen },
   { id: 'calculator', label: '무기명 전보 시뮬레이터', sub: '사정점·도래시기·청간', icon: Calculator },
   { id: 'auditor', label: '서류 오류 자동검토기', sub: '명부·가산점·충원계획표', icon: FileCheck2 },

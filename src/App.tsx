@@ -7,10 +7,12 @@ import { DocumentAuditor } from './components/DocumentAuditor';
 import { FormsAndNeisGuide } from './components/FormsAndNeisGuide';
 import { ResourceHub } from './components/ResourceHub';
 import { LocalAiPanel } from './components/LocalAiPanel';
+import { InquiryAssistant } from './components/InquiryAssistant';
 import { ConfirmDialogState, ConfirmModal, ToastStack } from './components/ToastBar';
 import { ELEMENTARY_SCHOOLS } from './data/schools';
 import {
   EducationOffice,
+  JevConfig,
   LocalAiConfig,
   SchoolReviewRecord,
   TabId,
@@ -19,6 +21,7 @@ import {
   UserMode,
 } from './types/transfer';
 import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
+import { loadJevConfig, saveJevConfig } from './utils/jevClient';
 
 const STORAGE_KEY = 'seobu_transfer_review_records_v2';
 const SCALE_STORAGE_KEY = 'seobu_text_scale_v1';
@@ -84,6 +87,7 @@ export function App() {
   });
 
   const [localAiConfig, setLocalAiConfig] = useState<LocalAiConfig>(loadLocalAiConfig);
+  const [jevConfig, setJevConfig] = useState<JevConfig>(loadJevConfig);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
 
@@ -107,6 +111,11 @@ export function App() {
     if (!next.enabled && activeTab === 'localAi') {
       setActiveTab('dashboard');
     }
+  };
+
+  const handleChangeJevConfig = (next: JevConfig) => {
+    setJevConfig(next);
+    saveJevConfig(next);
   };
 
   const notify = useCallback(
@@ -252,6 +261,14 @@ export function App() {
             onOpenAuditor={() => setActiveTab('auditor')}
             onNotify={notify}
             onRequestConfirm={setConfirmState}
+          />
+        )}
+        {activeTab === 'qaAssistant' && (
+          <InquiryAssistant
+            config={jevConfig}
+            onChangeConfig={handleChangeJevConfig}
+            onNavigateTab={setActiveTab}
+            onNotify={notify}
           />
         )}
         {activeTab === 'regulations' && <RegulationLookup office={selectedOffice} />}

@@ -261,3 +261,43 @@ describe('2027 세부기준 <별표1~7> 정합성 및 직급별 급지·가산�
     expect(lRes.issues.some((i) => i.code === 'LIB_RESEARCH_CAP1')).toBe(true);
   });
 });
+
+import { QA_EVIDENCE_CARDS } from '../../data/qaKnowledgeBase';
+import {
+  detectPiiInQuery,
+  parseJevKeyText,
+  rankQaCardsLocally,
+  validateJevEndpoint,
+} from '../jevClient';
+
+describe('교원·교장 문의 PDF 근거응대(Jev & 로컬 폴백) 검증', () => {
+  it('PDF 3종 근거 카드 30건이 모두 출처(pdfRef)와 핵심답변을 보유한다', () => {
+    expect(QA_EVIDENCE_CARDS.length).toBe(30);
+    for (const c of QA_EVIDENCE_CARDS) {
+      expect(c.pdfRef.trim().length).toBeGreaterThan(3);
+      expect(c.directAnswer.trim().length).toBeGreaterThan(10);
+      expect(c.followUpChecks.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('주민등록번호·전화번호·이메일 등 개인정보 감지 시 외부 전송을 차단한다', () => {
+    expect(detectPiiInQuery('850101-1234567 교사의 가산점')).toContain('주민등록번호 형식');
+    expect(detectPiiInQuery('연락처 010-1234-5678 문의')).toContain('전화·휴대전화번호');
+    expect(detectPiiInQuery('teacher@pen.go.kr 답변')).toContain('이메일 주소');
+    expect(detectPiiInQuery('과원으로 이동한 교사가 육아휴직 6개월 합산할 수 있나요?')).toEqual([]);
+  });
+
+  it('허용된 TypeSafe Jev 도메인만 통과시키고 키 텍스트를 안전하게 파싱한다', () => {
+    expect(validateJevEndpoint('https://api.typesafe.ai/v1/systemone')).toBe('https://api.typesafe.ai/v1/systemone');
+    expect(() => validateJevEndpoint('http://api.typesafe.ai/v1/systemone')).toThrow();
+    expect(() => validateJevEndpoint('https://evil.example.com/v1')).toThrow();
+    expect(parseJevKeyText('\uFEFFTYPESAFE_API_KEY="api_test_123"\n')).toBe('api_test_123');
+    expect(parseJevKeyText('api_raw_key_456\r\n')).toBe('api_raw_key_456');
+  });
+
+  it('오프라인 로컬 매칭에서 스쿨버스/부장 질의 시 통학차량·보직 근거 카드를 우선 반환한다', () => {
+    const res = rankQaCardsLocally('스쿨버스 업무를 맡은 부장교사 가산점 중복되나요?');
+    expect(res.matches[0]?.card.id).toBe('qa-15-school-bus-merged');
+    expect(res.matches.some((m) => m.card.id === 'qa-14-homeroom-head-violence')).toBe(true);
+  });
+});

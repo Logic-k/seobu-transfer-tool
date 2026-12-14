@@ -26,12 +26,33 @@ export type UserMode = 'assistant' | 'supervisor';
 
 export type TabId =
   | 'dashboard'
+  | 'qaAssistant'
   | 'regulations'
   | 'calculator'
   | 'auditor'
   | 'forms'
   | 'resources'
   | 'localAi';
+
+export interface JevConfig {
+  enabled: boolean;
+  apiKey: string;
+  endpoint: string;
+  model: string;
+}
+
+export interface QaEvidenceCard {
+  id: string;
+  category: string;
+  title: string;
+  pdfRef: string;
+  directAnswer: string;
+  verbatimBasis: string;
+  followUpChecks: string[];
+  keywords: string[];
+  jevCriterion: string;
+  relatedTab?: TabId;
+}
 
 export type TextScale = 'normal' | 'large';
 
