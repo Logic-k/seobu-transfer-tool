@@ -1,0 +1,29 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+release/
+src-tauri/target/
+src-tauri/gen/
+
+# Official / Sensitive Local Documents & Exports
+docs/official/
+*.xlsx
+*.xls
+*.csv
+*.pdf
+*.hwp
+*.hwpx
+전보검토현황_*.json
+
+# Signing Keys & Secrets (NEVER COMMIT)
+*.key
+*.pub
+*.sig
+.env
+.env.*
+.tauri/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log

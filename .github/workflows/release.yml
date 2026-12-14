@@ -1,0 +1,71 @@
+name: Release Desktop App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck & Unit Tests
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+
+      - name: Build Tauri NSIS installer & updater artifacts
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: '서부교육지원청 전보지원·검토 시스템 ${{ github.ref_name }}'
+          releaseBody: |
+            ## 2027학년도 부산광역시서부교육지원청 유·초등교원 전보지원·검토 시스템
+            - 설치형(`.exe`): 자동 업데이트 지원 (`SeobuTransferTool_*_x64-setup.exe`)
+            - 무설치 포터블(`.exe`): 관리자 권한 없이 복사 후 즉시 실행 (`SeobuTransferTool-portable-x64.exe`)
+            - 모든 엑셀 검토 및 학교별 체크 현황은 PC 로컬에서만 처리됩니다(외부 전송 없음).
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis
+
+      - name: Upload portable executable to Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $exePath = "src-tauri\target\release\seobu-transfer-tool.exe"
+          $portableName = "SeobuTransferTool-portable-x64.exe"
+          Copy-Item $exePath $portableName -Force
+          if (-not $env:TAG_NAME) {
+            $env:TAG_NAME = (gh release list --limit 1 --json tagName -q '.[0].tagName')
+          }
+          gh release upload $env:TAG_NAME $portableName --clobber

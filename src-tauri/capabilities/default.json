@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Seobu Transfer Tool",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "updater:default",
+    "process:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://*.pen.go.kr/*" },
+        { "url": "https://pen.neis.go.kr/*" },
+        { "url": "https://www.law.go.kr/*" },
+        { "url": "https://github.com/Logic-k/seobu-transfer-tool/*" }
+      ]
+    }
+  ]
+}
