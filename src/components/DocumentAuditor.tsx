@@ -28,6 +28,7 @@ import {
 } from '../utils/excelHelper';
 import { copyToClipboard } from '../utils/nativeBridge';
 import { ELEMENTARY_SCHOOLS } from '../data/schools';
+import { ConfirmDialogState } from './ToastBar';
 
 interface DocumentAuditorProps {
   office: EducationOffice;
@@ -39,6 +40,7 @@ interface DocumentAuditorProps {
     summaryText: string
   ) => void;
   onNotify: (type: 'success' | 'error' | 'info', text: string, canOpenDownloads?: boolean) => void;
+  onRequestConfirm?: (dialog: ConfirmDialogState) => void;
 }
 
 type AuditorTab = 'roster' | 'staffing' | 'envelope';
@@ -133,7 +135,9 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
   office,
   onApplyErrorsToSchool,
   onNotify,
+  onRequestConfirm,
 }) => {
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [tab, setTab] = useState<AuditorTab>('roster');
   const [autoAnonymize, setAutoAnonymize] = useState(true);
   const [rosterRows, setRosterRows] = useState<TransferRosterRow[]>(SAMPLE_ROSTER_ROWS);
@@ -189,14 +193,16 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
     }
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const processExcelFile = (file: File) => {
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      onNotify('error', '지원하지 않는 파일 형식입니다. (.xlsx, .xls, .csv 파일만 가능)');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const buffer = reader.result as ArrayBuffer;
-        const { rows, anonymizedCount } = parseRosterWorkbook(buffer, autoAnonymize);
+        const { rows, anonymizedCount } = parseRosterWorkbook(buffer, autoAnonymize, office);
         setRosterRows(rows);
         const msg = `[${file.name}] 로컬 파싱 완료 (${rows.length}건, 자동 비식별화 ${anonymizedCount}건)`;
         setUploadNotice(msg);
@@ -209,7 +215,23 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
       }
     };
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processExcelFile(file);
     e.target.value = '';
+  };
+
+  const handleDropExcel = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processExcelFile(file);
+    }
   };
 
   const supplementText = useMemo(() => {
@@ -230,9 +252,23 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
     if (!onApplyErrorsToSchool || !targetSchoolId) return;
     const errCnt = [...rosterIssues, ...staffingIssues].filter((i) => i.severity === 'error').length;
     const warnCnt = [...rosterIssues, ...staffingIssues].filter((i) => i.severity === 'warning').length;
-    onApplyErrorsToSchool(targetSchoolId, rosterRows.length, errCnt, warnCnt, supplementText);
     const schoolName = officeSchools.find((s) => s.id === targetSchoolId)?.name ?? '해당 학교';
-    onNotify('success', `${schoolName} 검토 카드에 오류 ${errCnt}건·경고 ${warnCnt}건을 반영했습니다.`);
+
+    const executeApply = () => {
+      onApplyErrorsToSchool(targetSchoolId, rosterRows.length, errCnt, warnCnt, supplementText);
+      onNotify('success', `${schoolName} 검토 카드에 오류 ${errCnt}건·경고 ${warnCnt}건을 반영했습니다.`);
+    };
+
+    if (onRequestConfirm) {
+      onRequestConfirm({
+        title: '대시보드 학교 카드 반영 확인',
+        message: `[${schoolName}] 학교 카드의 기존 인원·오류·경고·보완사유를 아래 검토 결과로 덮어쓰시겠습니까?\n\n• 전보대상: ${rosterRows.length}명\n• 오류: ${errCnt}건 / 경고: ${warnCnt}건`,
+        confirmLabel: '반영하기',
+        onConfirm: executeApply,
+      });
+      return;
+    }
+    executeApply();
   };
 
   const handleCopySupplement = async () => {
@@ -322,12 +358,27 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
       {/* TAB 1 */}
       {tab === 'roster' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-300 rounded p-4 flex flex-wrap items-center justify-between gap-3">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingOver(true);
+            }}
+            onDragLeave={() => setIsDraggingOver(false)}
+            onDrop={handleDropExcel}
+            className={`border rounded p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+              isDraggingOver
+                ? 'bg-blue-50 border-busan-600 border-dashed'
+                : 'bg-white border-slate-300'
+            }`}
+          >
             <div>
               <h3 className="text-sm font-extrabold text-navy-900">
                 전보제청자 명부·근평순위·가산점·희망지 일괄 오류검토
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5">{uploadNotice}</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {uploadNotice}{' '}
+                <span className="text-busan-700 font-semibold">(엑셀·CSV 파일을 여기에 끌어다 놓을 수 있습니다)</span>
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 no-print">
               <button
@@ -748,6 +799,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
                     <th className="py-2 px-1.5">초빙</th>
                     <th className="py-2 px-1.5">특례</th>
                     <th className="py-2 px-1.5">기재일반</th>
+                    <th className="py-2 px-1.5">기재충원계</th>
                     <th className="py-2 px-1.5">삭제</th>
                   </tr>
                 </thead>
@@ -756,6 +808,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
                     <tr key={`${r.role}-${idx}`}>
                       <td className="py-1.5 px-1.5 font-bold bg-[#f8fafc]">
                         <select
+                          aria-label={`${idx + 1}행 교사 구분`}
                           value={r.role}
                           onChange={(e) =>
                             setStaffingRows((prev) =>
@@ -789,11 +842,13 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
                           'inboundInvited',
                           'inboundSpecial',
                           'reportedGeneralInbound',
+                          'reportedTotalInbound',
                         ] as (keyof StaffingPlanRow)[]
                       ).map((field) => (
                         <td key={field} className="py-1 px-1">
                           <input
                             type="number"
+                            aria-label={`${r.role} ${field}`}
                             value={Number(r[field] ?? 0)}
                             onChange={(e) =>
                               setStaffingRows((prev) =>
@@ -883,7 +938,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
                     }
                     className="mt-0.5"
                   />
-                  <span className={paperChecks[item.id] ? 'line-through text-slate-400' : 'text-slate-800'}>
+                  <span className={paperChecks[item.id] ? 'line-through text-slate-500' : 'text-slate-800'}>
                     {item.label}
                   </span>
                 </label>
@@ -895,6 +950,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
               <h3 className="text-sm font-extrabold text-navy-900">보완요청서 자동 생성 &amp; 현황판 연동</h3>
               <select
+                aria-label="현황판 반영 대상 학교"
                 value={targetSchoolId}
                 onChange={(e) => setTargetSchoolId(e.target.value)}
                 className="text-xs font-bold border border-slate-300 rounded px-2.5 py-1 bg-white"

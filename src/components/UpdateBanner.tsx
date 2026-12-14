@@ -29,7 +29,14 @@ export const UpdateHeaderButton: React.FC<{
   }, [onFoundUpdate]);
 
   if (!isTauriEnvironment()) {
-    return null;
+    return (
+      <span
+        className="text-[11px] font-medium text-slate-600 px-2 py-0.5 bg-slate-100 rounded border border-slate-200"
+        title="자동 업데이트는 PC 설치형(.exe)에서만 지원됩니다"
+      >
+        웹 실행 모드
+      </span>
+    );
   }
 
   const handleManualCheck = async () => {

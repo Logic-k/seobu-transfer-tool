@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AlertCircle, CheckCircle2, FolderOpen, Info, X } from 'lucide-react';
 import { ToastMessage } from '../types/transfer';
 import { openDownloadsFolder } from '../utils/nativeBridge';
@@ -31,7 +31,7 @@ export const ToastStack: React.FC<{
               <Info className="w-4 h-4 text-busan-600 shrink-0 mt-0.5" />
             )}
             <div className="space-y-1 min-w-0">
-              <div className="font-medium break-all leading-snug">{t.text}</div>
+              <div className="font-medium break-keep [overflow-wrap:anywhere] leading-snug">{t.text}</div>
               {t.canOpenDownloads && (
                 <button
                   type="button"
@@ -69,14 +69,37 @@ export const ConfirmModal: React.FC<{
   state: ConfirmDialogState | null;
   onClose: () => void;
 }> = ({ state, onClose }) => {
+  useEffect(() => {
+    if (!state) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [state, onClose]);
+
   if (!state) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
-      <div className="bg-white border border-slate-400 rounded shadow-xl max-w-md w-full">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-modal-title"
+        className="bg-white border border-slate-400 rounded shadow-xl max-w-md w-full"
+      >
         <div className="bg-navy-900 text-white px-4 py-2.5 flex items-center justify-between">
-          <h3 className="text-sm font-bold">{state.title}</h3>
-          <button type="button" onClick={onClose} className="text-slate-200 hover:text-white">
+          <h3 id="confirm-modal-title" className="text-sm font-bold">
+            {state.title}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="확인창 닫기"
+            className="text-slate-200 hover:text-white"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

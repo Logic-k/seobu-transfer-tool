@@ -409,6 +409,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                   <label className="font-bold text-slate-700 block mb-1 text-xs">관리코드</label>
                   <input
                     type="text"
+                    aria-label="관리코드"
                     value={anonCode}
                     onChange={(e) => setAnonCode(e.target.value)}
                     className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
@@ -417,11 +418,12 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 <div>
                   <label className="font-bold text-slate-700 block mb-1 text-xs">교사 구분</label>
                   <select
+                    aria-label="교사 구분"
                     value={role}
                     onChange={(e) => setRole(e.target.value as TeacherRole)}
                     className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
                   >
-                    {(['초등', '특수', '유치원', '유치원특수', '보건', '영양', '사서', '수석'] as TeacherRole[]).map(
+                    {(['초등', '특수', '유치원', '유치원특수', '보건', '영양', '사서', '전문상담', '수석'] as TeacherRole[]).map(
                       (r) => (
                         <option key={r} value={r}>
                           {r}
@@ -433,6 +435,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 <div>
                   <label className="font-bold text-slate-700 block mb-1 text-xs">전보 범위</label>
                   <select
+                    aria-label="전보 범위"
                     value={scope}
                     onChange={(e) => setScope(e.target.value as TransferScope)}
                     className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
@@ -446,6 +449,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                     현임교 선택 — {roleSchoolBundle.annexTitle}
                   </label>
                   <select
+                    aria-label="현임교 선택"
                     value={schoolId}
                     onChange={(e) => setSchoolId(e.target.value)}
                     className="w-full min-w-0 px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs"
@@ -565,10 +569,14 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1 text-xs">
-                    총인원 {role === '보건' || role === '영양' || role === '사서' ? '(비교과 등급제)' : '(별표9)'}
+                    총인원{' '}
+                    {role === '보건' || role === '영양' || role === '사서' || role === '전문상담'
+                      ? '(비교과 등급제)'
+                      : '(별표9)'}
                   </label>
                   <input
                     type="number"
+                    aria-label="총인원"
                     min={1}
                     max={40}
                     value={totalCount}
@@ -584,6 +592,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                   <label className="font-bold text-slate-700 block mb-1 text-xs">개인 순위</label>
                   <input
                     type="number"
+                    aria-label="개인 순위"
                     min={1}
                     max={totalCount}
                     value={rank}
@@ -616,6 +625,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
               <div className="space-y-2 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <select
+                    aria-label="가산점 항목 선택"
                     value={newPresetKey}
                     onChange={(e) => setNewPresetKey(e.target.value as BonusCategoryKey)}
                     className="flex-1 min-w-0 w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs"
@@ -636,6 +646,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 </div>
                 <div className="flex items-center gap-2 min-w-0">
                   <select
+                    aria-label="전보우대 항목 선택"
                     value={newPrefId}
                     onChange={(e) => setNewPrefId(e.target.value)}
                     className="flex-1 min-w-0 w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs"
@@ -654,8 +665,13 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                     <Plus className="w-3.5 h-3.5" /> 우대 추가
                   </button>
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-slate-600">
                   ※ 현재 <strong>{role}</strong> 직급 기준(세부기준 PDF)에 맞는 가산점·전보우대만 표시됩니다. 전보우대는 1종만 선택 가능하며, 2종 이상 추가 시 아래 실시간 오류 진단에서 즉시 검출됩니다.
+                  {role === '전문상담' && (
+                    <span className="block text-busan-700 font-semibold mt-0.5">
+                      · 전문상담교사는 비교과 등급제(수·우·미·양) 내신순위점을 적용하며, 급지·가산점은 배치학교 기준에 준합니다.
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -751,8 +767,22 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                   <div className="text-base font-bold mt-0.5 tabular-nums">{rankPointInfo.score}</div>
                 </div>
                 <div className="bg-navy-800 border border-navy-700 p-2.5 rounded">
-                  <div className="text-slate-300">가산점 합계</div>
-                  <div className="text-base font-bold mt-0.5 tabular-nums">{bonusCheck.totalScore}</div>
+                  <div className="text-slate-300 flex items-center justify-between gap-1">
+                    <span>가산점 합계</span>
+                    {bonusCheck.issues.some((i) => i.severity === 'error') && (
+                      <span className="px-1.5 py-0.5 text-[10px] rounded bg-rose-700 text-white font-bold">
+                        정정필요
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-base font-bold mt-0.5 tabular-nums flex items-center gap-1.5">
+                    <span>{bonusCheck.totalScore}</span>
+                    {bonusCheck.issues.length > 0 && (
+                      <span className="text-[11px] font-medium text-amber-300">
+                        (진단 {bonusCheck.issues.length}건)
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="text-xs text-blue-100 space-y-1 border-t border-navy-700 pt-2">
@@ -916,13 +946,17 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
             </h3>
             <div
               className={`p-4 rounded border ${
-                ftResult.isEligible20270301
+                ftResult.inputError
+                  ? 'bg-amber-50 border-amber-500 text-amber-950'
+                  : ftResult.isEligible20270301
                   ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
                   : 'bg-rose-50 border-rose-500 text-rose-950'
               }`}
             >
               <div className="text-base font-extrabold">
-                {ftResult.isEligible20270301
+                {ftResult.inputError
+                  ? '⚠ 입력일자 확인 필요'
+                  : ftResult.isEligible20270301
                   ? '○ 2027.3.1.자 정기전보 가능'
                   : '× 2027.3.1.자 정기전보 불가 (연한 미달)'}
               </div>

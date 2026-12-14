@@ -6,12 +6,82 @@
   html {
     font-family: 'Malgun Gothic', '맑은 고딕', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 14px;
+    line-height: 1.55;
     color: #1e293b;
     background-color: #f3f5f8;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    line-break: strict;
+    -webkit-font-smoothing: antialiased;
   }
 
   html.text-scale-lg {
-    font-size: 16px;
+    font-size: 16px; /* 약 115% */
+  }
+
+  html.text-scale-xl {
+    font-size: 18px; /* 약 130% */
+  }
+
+  html.text-scale-2xl {
+    font-size: 20px; /* 약 145% */
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    word-break: keep-all;
+    text-wrap: balance;
+  }
+
+  p,
+  li,
+  dd,
+  blockquote {
+    word-break: keep-all;
+    line-break: strict;
+    text-wrap: pretty;
+  }
+}
+
+/* 고정 px 글꼴 클래스도 루트 글자 크기 배율에 맞춰 어휘·문단 비율이 함께 커지도록 rem으로 재정의 */
+.text-\[13px\] {
+  font-size: 0.9286rem;
+  line-height: 1.62;
+}
+.text-\[12px\] {
+  font-size: 0.8571rem;
+  line-height: 1.58;
+}
+.text-\[11px\] {
+  font-size: 0.7857rem;
+  line-height: 1.52;
+}
+.text-\[10px\] {
+  font-size: 0.7143rem;
+  line-height: 1.45;
+}
+
+/* 한글 조문·응대 문단 가독성 보정 */
+.korean-prose {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  line-break: strict;
+  text-wrap: pretty;
+  line-height: 1.68;
+  letter-spacing: -0.01em;
+}
+html.text-scale-xl .korean-prose,
+html.text-scale-2xl .korean-prose {
+  line-height: 1.75;
+}
+
+/* 큰 글자 배율(130%~145%)에서 2열 조문·서식 카드가 좁아져 2~3단어마다 줄바꿈되는 현상 방지 */
+@media (max-width: 1599px) {
+  html.text-scale-xl .adaptive-prose-grid,
+  html.text-scale-2xl .adaptive-prose-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 
@@ -29,9 +99,12 @@
   color: #1b365d;
   font-weight: 700;
   border: 1px solid #cbd5e1;
+  white-space: nowrap;
+  word-break: keep-all;
 }
 .gov-table td {
   border: 1px solid #cbd5e1;
+  word-break: keep-all;
 }
 .gov-table tbody tr:nth-child(even) {
   background-color: #f8fafc;

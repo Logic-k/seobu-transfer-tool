@@ -457,6 +457,34 @@ export function validateBonusPoints(
     }
   }
 
+  // 15) 교육활동우수교원(15호) <-> 14, 16, 17 불가 (4호는 위에서 점검) + 인정기간(2016.3.1.~2019.2.28.) 점검
+  for (const ex of excItems) {
+    if (ex.periodEnd && ex.periodEnd > '2019-02-28') {
+      issues.push({
+        id: `exc-sunset-${ex.id}`,
+        severity: 'warning',
+        code: 'BONUS_EXCELLENT_EDU_SUNSET',
+        category: '인정기간 확인',
+        message: '교육활동우수교원 가산점(15호)은 2016.3.1.~2019.2.28. 경력만 인정됩니다.',
+        ruleBasis: '인사관리세부기준 제9조제2항제2호15)',
+        suggestion: '2019.2.28. 이후 경력이 포함되지 않았는지 확인하세요.',
+      });
+    }
+    for (const other of [...g6Items, ...headItems, ...violenceItems]) {
+      if (periodsOverlap(ex.periodStart, ex.periodEnd, other.periodStart, other.periodEnd)) {
+        issues.push({
+          id: `exc-dup-${ex.id}-${other.id}`,
+          severity: 'error',
+          code: 'BONUS_EXCELLENT_EDU_DUP',
+          category: '교육활동경력 중복',
+          message: `교육활동우수교원(15호)과 ${other.label}은 동일 기간 중복 적용할 수 없습니다.`,
+          ruleBasis: '인사관리세부기준 제9조제2항제2호15) / 서류작성요령 p.37, p.44 가산점 중복표',
+          suggestion: '중복 기간에 해당하는 1개 항목을 삭제하거나 기간을 분리하세요.',
+        });
+      }
+    }
+  }
+
   // 16) 보직교사 <-> 17) 학폭담당 불가
   for (const h of headItems) {
     for (const v of violenceItems) {
@@ -833,6 +861,13 @@ export interface FirstTransferTimingResult {
   isEligible20270301: boolean;
   appliedGradeForScore: GradeLevel;
   explanation: string;
+  inputError?: string;
+}
+
+function isValidIsoDate(str: string | undefined): boolean {
+  if (!str || !/^\d{4}-\d{2}-\d{2}$/.test(str.trim())) return false;
+  const d = new Date(str.trim());
+  return !Number.isNaN(d.getTime());
 }
 
 function diffMonthsInclusive(startStr: string, endStr: string): number {
@@ -854,19 +889,32 @@ const GRADE_RANK: Record<GradeLevel, number> = { 가: 1, 나: 2, 다: 3, 라: 4 
 export function evaluateFirstTransferTiming(
   input: FirstTransferTimingInput
 ): FirstTransferTimingResult {
-  const prevMonths = diffMonthsInclusive(input.prevStartDate, input.prevEndDate);
-  const curBaseMonths = diffMonthsInclusive(input.curStartDate, '2027-02-28');
-  const childcareAdd = Math.min(6, Math.max(0, input.childcareLeaveMonthsToAdd));
-  const curMonthsAsOf20270228 = curBaseMonths + childcareAdd;
-
   const mustCombine = input.isBothEduPowerSchools;
   const combineApplied = mustCombine || input.wantCombinePrev;
+
+  let inputError: string | undefined;
+  if (!isValidIsoDate(input.curStartDate)) {
+    inputError = '현임교 발령(전입)일자를 YYYY-MM-DD 형식으로 입력하세요.';
+  } else if (input.curStartDate > '2027-02-28') {
+    inputError = '현임교 시작일은 기준일(2027-02-28) 이후일 수 없습니다.';
+  } else if (combineApplied || input.prevStartDate || input.prevEndDate) {
+    if (!isValidIsoDate(input.prevStartDate) || !isValidIsoDate(input.prevEndDate)) {
+      inputError = '전임교 경력 입력(합산) 시 전임교 시작일과 종료일을 모두 올바르게 입력하세요.';
+    } else if (input.prevEndDate < input.prevStartDate) {
+      inputError = '전임교 종료일이 시작일보다 앞설 수 없습니다.';
+    }
+  }
+
+  const prevMonths = inputError ? 0 : diffMonthsInclusive(input.prevStartDate, input.prevEndDate);
+  const curBaseMonths = inputError ? 0 : diffMonthsInclusive(input.curStartDate, '2027-02-28');
+  const childcareAdd = Math.min(6, Math.max(0, input.childcareLeaveMonthsToAdd));
+  const curMonthsAsOf20270228 = inputError ? 0 : curBaseMonths + childcareAdd;
 
   const spec = ROLE_GRADE_POINT_SPECS['초등'];
   const baseGradeForPeriod: GradeLevel = combineApplied ? input.prevGrade : input.curGrade;
   const requiredYears = spec.serviceLimit[baseGradeForPeriod];
   const effectiveMonths = combineApplied ? prevMonths + curMonthsAsOf20270228 : curMonthsAsOf20270228;
-  const isEligible20270301 = effectiveMonths >= requiredYears * 12;
+  const isEligible20270301 = !inputError && effectiveMonths >= requiredYears * 12;
 
   // 합산 시 전임교와 현임교 중 낮은 급지(급지점수가 낮은 급지: 가 < 나 < 다 < 라) 적용
   const appliedGradeForScore: GradeLevel = combineApplied
@@ -883,7 +931,9 @@ export function evaluateFirstTransferTiming(
   const effM = effectiveMonths % 12;
 
   let explanation = '';
-  if (combineApplied) {
+  if (inputError) {
+    explanation = `[입력값 확인 필요] ${inputError}`;
+  } else if (combineApplied) {
     explanation = `전임교(${input.prevGrade}급지, ${prevY}년 ${prevM}월) + 현임교(${input.curGrade}급지, ${curY}년 ${curM}월) 합산 = ${effY}년 ${effM}월. `;
     explanation += `전임교 기준(${input.prevGrade}급지 ${requiredYears}년) 대비 ${isEligible20270301 ? '2027.3.1.자 최초 정기전보 도래(전보 가능)' : '근무연한 미달로 2027.3.1.자 전보 불가'}. `;
     if (isEligible20270301) {
@@ -894,7 +944,7 @@ export function evaluateFirstTransferTiming(
     explanation += `현임교 기준(${input.curGrade}급지 ${requiredYears}년) 대비 ${isEligible20270301 ? '2027.3.1.자 정기전보 가능' : '근무연한 미달로 전보 불가'}.`;
   }
 
-  if (mustCombine) {
+  if (!inputError && mustCombine) {
     explanation = '[교육력 제고 학교 간 전보: 전임교 경력 의무 합산] ' + explanation;
   }
 
@@ -908,6 +958,7 @@ export function evaluateFirstTransferTiming(
     isEligible20270301,
     appliedGradeForScore,
     explanation,
+    inputError,
   };
 }
 
@@ -1259,6 +1310,54 @@ export function auditTransferRoster(
           suggestion: `희망구역 ${zoneTarget}개 전체 순위를 입력했는지 확인하세요.`,
         });
       }
+    } else if (
+      row.role === '특수' ||
+      row.role === '보건' ||
+      row.role === '영양' ||
+      row.role === '사서' ||
+      row.role === '전문상담'
+    ) {
+      const zoneTarget =
+        row.scope === '관내'
+          ? expectedZoneCount
+          : row.hopeOffice
+          ? OFFICE_ZONE_COUNT[row.hopeOffice]
+          : 5;
+      if (row.preferredSchoolsCount <= 0) {
+        issues.push({
+          id: `hope-empty-${idx}`,
+          rowRef: ref,
+          severity: 'error',
+          code: 'HOPE_SCHOOLS_EMPTY',
+          category: '희망교 누락',
+          message: `${row.role}교사 ${row.transferType}전보는 희망학교를 입력해야 하나 0개로 기재되었습니다.`,
+          ruleBasis: '서류작성요령 p.4, p.51',
+          suggestion: '전입 가능 학교(최대 10순위)를 누락 없이 입력했는지 확인하세요.',
+        });
+      } else if (row.preferredSchoolsCount < 10) {
+        issues.push({
+          id: `hope-spec-${idx}`,
+          rowRef: ref,
+          severity: 'warning',
+          code: 'HOPE_SCHOOLS_SPECIAL_CHECK',
+          category: '희망교 수 확인',
+          message: `${row.role}교사 희망학교가 ${row.preferredSchoolsCount}개(10개 미만) 입력되었습니다. 전입 가능교 전체 입력 여부를 확인하세요.`,
+          ruleBasis: '서류작성요령 p.4, p.51',
+          suggestion: '전입 가능 학교 수가 10교 이상인 경우 10순위까지 모두 입력해야 합니다.',
+        });
+      }
+      if (row.preferredZonesCount !== zoneTarget) {
+        issues.push({
+          id: `zone-spec-${idx}`,
+          rowRef: ref,
+          severity: row.role === '특수' ? 'error' : 'warning',
+          code: 'HOPE_ZONES_MISMATCH',
+          category: '희망구역 수 오류',
+          message: `${row.role}교사 ${row.scope}전보 희망구역(${row.preferredZonesCount}개)이 ${row.scope === '관내' ? `${office} ${zoneTarget}구역` : '희망청 기준'}(${zoneTarget}개)과 다릅니다.`,
+          ruleBasis: '서류작성요령 p.4, p.51',
+          suggestion: `희망구역 ${zoneTarget}개(또는 시단위 전보 기준 예외 여부)를 확인하세요.`,
+        });
+      }
     }
 
     // 8. 가산점 텍스트 내 중복 의심 키워드 검사 (전보우대 중복, 보직+학폭, 방과후+교육복지 등)
@@ -1381,17 +1480,39 @@ export function auditStaffingPlan(rows: StaffingPlanRow[]): AuditIssue[] {
       });
     }
 
-    if (calcTotalInbound + calcRemaining !== r.quota2027) {
+    if (typeof r.reportedTotalInbound === 'number' && r.reportedTotalInbound !== calcTotalInbound) {
       issues.push({
-        id: `plan-quota-${r.role}`,
+        id: `plan-tot-in-${r.role}`,
         rowRef: `${r.role}교사`,
         severity: 'error',
-        code: 'PLAN_QUOTA_MISMATCH',
-        category: '정원 합계 불일치',
-        message: `${r.role} 충원합계(${calcTotalInbound}) + 잔류자(${calcRemaining}) ≠ 2027 정원(${r.quota2027}).`,
+        code: 'PLAN_TOTAL_INBOUND_MISMATCH',
+        category: '충원합계 산식 불일치',
+        message: `${r.role} 충원합계 기재값(${r.reportedTotalInbound}명) ≠ 산식 결과(${calcTotalInbound}명).`,
         ruleBasis: '서류작성요령 p.13 (11. 충원합계)',
-        suggestion: '정원과 충원·잔류 합계를 일치시키세요.',
+        suggestion: '공석복직·전입·신규·초빙·특례·일반전입 합계 수식을 점검하세요.',
       });
+    }
+
+    if (
+      typeof r.reportedRemaining === 'number' ||
+      typeof r.reportedTotalInbound === 'number'
+    ) {
+      const effRemaining =
+        typeof r.reportedRemaining === 'number' ? r.reportedRemaining : calcRemaining;
+      const effTotalInbound =
+        typeof r.reportedTotalInbound === 'number' ? r.reportedTotalInbound : calcTotalInbound;
+      if (effTotalInbound + effRemaining !== r.quota2027) {
+        issues.push({
+          id: `plan-quota-${r.role}`,
+          rowRef: `${r.role}교사`,
+          severity: 'error',
+          code: 'PLAN_QUOTA_MISMATCH',
+          category: '정원 합계 불일치',
+          message: `${r.role} 기재 충원합계(${effTotalInbound}) + 잔류자(${effRemaining}) ≠ 2027 정원(${r.quota2027}).`,
+          ruleBasis: '서류작성요령 p.13 (11. 충원합계)',
+          suggestion: '기재된 잔류자·충원합계와 2027 교사정원의 합계를 일치시키세요.',
+        });
+      }
     }
 
     // 50% 초과 제한 점검 (특수학급 담당 교사는 50% 초과 허용 - 제24조제3호)

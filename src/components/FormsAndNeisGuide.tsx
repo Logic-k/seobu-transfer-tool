@@ -76,6 +76,7 @@ export const FormsAndNeisGuide: React.FC = () => {
               <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2" />
               <input
                 type="text"
+                aria-label="서식 번호·제목·유의사항 검색"
                 placeholder="서식 번호·제목·유의사항 검색 (예: 노란색, A3, 회의록, 형광펜...)"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -83,6 +84,7 @@ export const FormsAndNeisGuide: React.FC = () => {
               />
             </div>
             <select
+              aria-label="제출 방식 필터"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
               className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
@@ -95,7 +97,7 @@ export const FormsAndNeisGuide: React.FC = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-3">
             {filteredForms.map((f) => (
               <div key={f.formNo} className="bg-white border border-slate-300 rounded p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -115,7 +117,7 @@ export const FormsAndNeisGuide: React.FC = () => {
                 </div>
                 <h3 className="text-sm font-extrabold text-navy-900">{f.title}</h3>
                 <div className="text-xs text-slate-600 font-medium">대상: {f.targetRole}</div>
-                <div className="text-xs bg-amber-50 border border-amber-400 text-amber-950 px-3 py-2 rounded font-bold">
+                <div className="text-xs bg-amber-50 border border-amber-400 text-amber-950 px-3 py-2 rounded font-bold korean-prose whitespace-pre-line">
                   출력·제출 규칙: {f.paperRule}
                 </div>
                 <ul className="space-y-1 text-xs text-slate-800 pt-1">
@@ -133,7 +135,7 @@ export const FormsAndNeisGuide: React.FC = () => {
       )}
 
       {subTab === 'neis' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-4">
           <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
             <div className="border-b border-slate-200 pb-2">
               <h3 className="text-sm font-extrabold text-navy-900">

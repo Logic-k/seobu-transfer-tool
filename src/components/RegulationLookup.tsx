@@ -156,6 +156,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
               <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
               <input
                 type="text"
+                aria-label="조문·키워드·쪽수 검색"
                 placeholder="조문·키워드·쪽수 검색 (예: 통학차량, 육아휴직, 영도구, 사서, 과밀학급, p.22...)"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -163,6 +164,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
               />
             </div>
             <select
+              aria-label="직급 필터"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
               className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
@@ -186,7 +188,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-3">
             {filteredArticles.map((art) => (
               <div
                 key={art.id}
@@ -219,10 +221,10 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                     [신구대비 핵심] {art.amendmentNote}
                   </div>
                 )}
-                <div className="text-[13px] font-bold text-busan-700 bg-blue-50 border border-blue-200 px-3 py-2 rounded">
+                <div className="text-[13px] font-bold text-busan-700 bg-blue-50 border border-blue-200 px-3 py-2 rounded korean-prose whitespace-pre-line">
                   {art.summary}
                 </div>
-                <p className="text-[13px] text-slate-700 leading-relaxed">{art.content}</p>
+                <p className="text-[13px] text-slate-700 korean-prose whitespace-pre-line">{art.content}</p>
                 <ul className="space-y-1 pt-2 border-t border-slate-200">
                   {art.keyRules.map((rule, idx) => (
                     <li key={idx} className="text-xs text-slate-800 flex items-start gap-1.5">
@@ -292,6 +294,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
               </div>
               <div className="flex flex-wrap gap-2">
                 <select
+                  aria-label="별표 지원청 필터"
                   value={schoolOfficeFilter}
                   onChange={(e) => setSchoolOfficeFilter(e.target.value as EducationOffice | 'ALL')}
                   className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
@@ -305,6 +308,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 </select>
                 {annexTab === '별표6' && (
                   <select
+                    aria-label="영양 급지 군 필터"
                     value={nutritionGroupFilter}
                     onChange={(e) => setNutritionGroupFilter(e.target.value)}
                     className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
@@ -316,6 +320,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                   </select>
                 )}
                 <select
+                  aria-label="별표 급지 필터"
                   value={schoolGradeFilter}
                   onChange={(e) => setSchoolGradeFilter(e.target.value)}
                   className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
@@ -329,6 +334,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 </select>
                 <input
                   type="text"
+                  aria-label="학교·유치원명·비고 검색"
                   placeholder="학교·유치원명·비고 검색..."
                   value={schoolQuery}
                   onChange={(e) => setSchoolQuery(e.target.value)}
@@ -506,6 +512,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 <label className="font-bold">총인원:</label>
                 <input
                   type="number"
+                  aria-label="별표9 조회 총인원"
                   min={1}
                   max={40}
                   value={highlightTotal}
@@ -519,6 +526,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                 <label className="font-bold">순위:</label>
                 <input
                   type="number"
+                  aria-label="별표9 조회 순위"
                   min={1}
                   max={highlightTotal}
                   value={highlightRank}
@@ -621,7 +629,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                         const cell = OVERLAP_MATRIX[r.key]?.[c.key];
                         if (!cell) {
                           return (
-                            <td key={c.key} className="py-2 px-2 text-slate-400">
+                            <td key={c.key} className="py-2 px-2 text-slate-600">
                               해당없음
                             </td>
                           );

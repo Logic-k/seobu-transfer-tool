@@ -22,6 +22,7 @@ import {
 } from './types/transfer';
 import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
 import { loadJevConfig, saveJevConfig } from './utils/jevClient';
+import { getLocalDateString, sanitizeReviewRecords } from './utils/recordValidator';
 
 const STORAGE_KEY = 'seobu_transfer_review_records_v2';
 const SCALE_STORAGE_KEY = 'seobu_text_scale_v1';
@@ -73,6 +74,9 @@ function createSampleRecordsForOffice(office: EducationOffice): Record<string, S
   return map;
 }
 
+const TEXT_SCALE_ORDER: readonly TextScale[] = ['normal', 'large', 'xlarge', 'xxlarge'];
+const TEXT_SCALE_CLASSES = ['text-scale-lg', 'text-scale-xl', 'text-scale-2xl'] as const;
+
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [userMode, setUserMode] = useState<UserMode>('supervisor');
@@ -80,7 +84,8 @@ export function App() {
 
   const [textScale, setTextScale] = useState<TextScale>(() => {
     try {
-      return localStorage.getItem(SCALE_STORAGE_KEY) === 'large' ? 'large' : 'normal';
+      const saved = localStorage.getItem(SCALE_STORAGE_KEY) as TextScale | null;
+      return saved && TEXT_SCALE_ORDER.includes(saved) ? saved : 'normal';
     } catch {
       return 'normal';
     }
@@ -93,17 +98,41 @@ export function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (textScale === 'large') {
-      root.classList.add('text-scale-lg');
-    } else {
-      root.classList.remove('text-scale-lg');
-    }
+    root.classList.remove(...TEXT_SCALE_CLASSES);
+    if (textScale === 'large') root.classList.add('text-scale-lg');
+    else if (textScale === 'xlarge') root.classList.add('text-scale-xl');
+    else if (textScale === 'xxlarge') root.classList.add('text-scale-2xl');
+
     try {
       localStorage.setItem(SCALE_STORAGE_KEY, textScale);
     } catch {
       // ignore
     }
   }, [textScale]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === '=' || e.key === '+') {
+        e.preventDefault();
+        setTextScale((prev) => {
+          const idx = TEXT_SCALE_ORDER.indexOf(prev);
+          return TEXT_SCALE_ORDER[Math.min(TEXT_SCALE_ORDER.length - 1, idx + 1)];
+        });
+      } else if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        setTextScale((prev) => {
+          const idx = TEXT_SCALE_ORDER.indexOf(prev);
+          return TEXT_SCALE_ORDER[Math.max(0, idx - 1)];
+        });
+      } else if (e.key === '0') {
+        e.preventDefault();
+        setTextScale('normal');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const handleChangeLocalAiConfig = (next: LocalAiConfig) => {
     setLocalAiConfig(next);
@@ -124,7 +153,7 @@ export function App() {
       setToasts((prev) => [...prev.slice(-3), { id, type, text, canOpenDownloads }]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 5000);
+      }, type === 'error' ? 7000 : 5000);
     },
     []
   );
@@ -133,10 +162,13 @@ export function App() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return JSON.parse(saved);
+        const res = sanitizeReviewRecords(JSON.parse(saved));
+        if (res.valid) {
+          return res.records;
+        }
       }
     } catch {
-      // ignore
+      // ignore corrupted storage
     }
     return {};
   });
@@ -181,7 +213,7 @@ export function App() {
         [schoolId]: {
           ...existing,
           ...patch,
-          updatedAt: new Date().toISOString().slice(0, 10),
+          updatedAt: getLocalDateString(),
         },
       };
     });
@@ -215,7 +247,12 @@ export function App() {
       applicantCount,
       errorCount,
       warningCount,
-      status: errorCount > 0 ? '보완요청' : '검토완료',
+      status:
+        errorCount > 0
+          ? '보완요청'
+          : userMode === 'supervisor'
+          ? '검토완료'
+          : '검토대기',
       supplementReason: errorCount > 0 || warningCount > 0 ? summaryText : '',
     });
     setActiveTab('dashboard');
@@ -231,9 +268,7 @@ export function App() {
         selectedOffice={selectedOffice}
         onOfficeChange={setSelectedOffice}
         textScale={textScale}
-        onToggleTextScale={() =>
-          setTextScale((prev) => (prev === 'normal' ? 'large' : 'normal'))
-        }
+        onChangeTextScale={setTextScale}
         localAiConfig={localAiConfig}
         onToggleLocalAi={() => {
           if (!localAiConfig.enabled) {
@@ -278,6 +313,7 @@ export function App() {
             office={selectedOffice}
             onApplyErrorsToSchool={handleApplyErrorsToSchool}
             onNotify={notify}
+            onRequestConfirm={setConfirmState}
           />
         )}
         {activeTab === 'forms' && <FormsAndNeisGuide />}

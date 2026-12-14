@@ -4,18 +4,27 @@ import {
   AlertTriangle,
   ArrowRight,
   BookCheck,
+  Bookmark,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
+  Clock,
+  Download,
   FileKey2,
   FolderSearch,
   KeyRound,
   Loader2,
+  Pencil,
+  RotateCw,
   Search,
   Settings2,
   ShieldCheck,
+  Star,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import { JevConfig, TabId } from '../types/transfer';
+import { JevConfig, SavedQaSearchItem, TabId } from '../types/transfer';
 import {
   detectLocalJevKeyFile,
   detectPiiInQuery,
@@ -26,13 +35,28 @@ import {
   saveJevConfig,
   testJevConnection,
 } from '../utils/jevClient';
-import { copyToClipboard, isTauriEnvironment } from '../utils/nativeBridge';
+import {
+  clearUnpinnedQaHistory,
+  loadAutoHistorySetting,
+  loadSavedQaSearches,
+  normalizeQueryKey,
+  rehydrateQaResult,
+  removeQaSearch,
+  sanitizeImportedQaSearches,
+  saveAutoHistorySetting,
+  saveSavedQaSearches,
+  togglePinQaSearch,
+  updateQaSearchMemo,
+  upsertQaSearchEntry,
+} from '../utils/qaSavedSearches';
+import { getLocalDateString } from '../utils/recordValidator';
+import { copyToClipboard, isTauriEnvironment, saveFileLocally } from '../utils/nativeBridge';
 
 interface InquiryAssistantProps {
   config: JevConfig;
   onChangeConfig: (next: JevConfig) => void;
   onNavigateTab: (tab: TabId) => void;
-  onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
+  onNotify: (type: 'success' | 'error' | 'info', text: string, canOpenDownloads?: boolean) => void;
 }
 
 const SAMPLE_QUESTIONS = [
@@ -58,15 +82,36 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
   onNotify,
 }) => {
   const [showSettings, setShowSettings] = useState(false);
+  const [draftEnabled, setDraftEnabled] = useState(config.enabled);
   const [draftKey, setDraftKey] = useState(config.apiKey);
   const [draftEndpoint, setDraftEndpoint] = useState(config.endpoint);
   const [draftModel, setDraftModel] = useState(config.model);
   const [testingConn, setTestingConn] = useState(false);
   const [connBanner, setConnBanner] = useState<string>('');
+  const [pendingConsentKey, setPendingConsentKey] = useState<string | null>(null);
+  const [confirmClearKey, setConfirmClearKey] = useState(false);
 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<QaEvaluationResult | null>(null);
+
+  const [savedSearches, setSavedSearches] = useState<SavedQaSearchItem[]>(loadSavedQaSearches);
+  const [autoRecordHistory, setAutoRecordHistory] = useState<boolean>(loadAutoHistorySetting);
+  const [historyTab, setHistoryTab] = useState<'pinned' | 'recent'>(() =>
+    loadSavedQaSearches().some((i) => i.pinned) ? 'pinned' : 'recent'
+  );
+  const [historyOpen, setHistoryOpen] = useState<boolean>(true);
+  const [savedFilter, setSavedFilter] = useState<string>('');
+  const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
+  const [draftMemo, setDraftMemo] = useState<string>('');
+
+  useEffect(() => {
+    saveSavedQaSearches(savedSearches);
+  }, [savedSearches]);
+
+  useEffect(() => {
+    saveAutoHistorySetting(autoRecordHistory);
+  }, [autoRecordHistory]);
 
   // Tauri 환경에서 실행 시 동일/상위 폴더의 JEV_Key1.txt 자동 감지 (키가 아직 미설정된 경우)
   useEffect(() => {
@@ -74,15 +119,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
     if (!config.apiKey && isTauriEnvironment()) {
       void detectLocalJevKeyFile().then((detected) => {
         if (!active || !detected) return;
-        const next: JevConfig = {
-          ...config,
-          enabled: true,
-          apiKey: detected,
-        };
-        onChangeConfig(next);
-        saveJevConfig(next);
-        setDraftKey(detected);
-        onNotify('info', '로컬 JEV_Key1.txt를 안전하게 불러와 TypeSafe Jev 결정 모델을 활성화했습니다.');
+        setPendingConsentKey(detected);
       });
     }
     return () => {
@@ -91,25 +128,49 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
   }, []);
 
   useEffect(() => {
+    setDraftEnabled(config.enabled);
     setDraftKey(config.apiKey);
     setDraftEndpoint(config.endpoint);
     setDraftModel(config.model);
-  }, [config.apiKey, config.endpoint, config.model]);
+  }, [config.enabled, config.apiKey, config.endpoint, config.model]);
+
+  const handleAcceptLocalKeyConsent = () => {
+    if (!pendingConsentKey) return;
+    const next: JevConfig = {
+      ...config,
+      enabled: true,
+      apiKey: pendingConsentKey,
+    };
+    onChangeConfig(next);
+    saveJevConfig(next);
+    setDraftEnabled(true);
+    setDraftKey(pendingConsentKey);
+    setPendingConsentKey(null);
+    onNotify('success', '사용자 동의에 따라 로컬 JEV_Key1.txt를 불러와 TypeSafe Jev 모델을 활성화했습니다.');
+  };
 
   const piiFindings = useMemo(() => detectPiiInQuery(query), [query]);
   const isJevReady = config.enabled && config.apiKey.trim().length > 0;
 
   const handleSaveSettings = () => {
     const cleanKey = parseJevKeyText(draftKey);
+    const nextEnabled = Boolean(cleanKey) && draftEnabled;
     const next: JevConfig = {
-      enabled: Boolean(cleanKey) && (config.enabled || true),
+      enabled: nextEnabled,
       apiKey: cleanKey,
       endpoint: draftEndpoint.trim() || 'https://api.typesafe.ai/v1/systemone',
       model: draftModel.trim() || 'jev-latest',
     };
     onChangeConfig(next);
     saveJevConfig(next);
-    onNotify('success', cleanKey ? 'Jev API 설정을 PC 로컬에 저장했습니다.' : 'API 키 없이 로컬 매칭 모드로 저장했습니다.');
+    onNotify(
+      'success',
+      cleanKey
+        ? nextEnabled
+          ? 'Jev API 설정을 PC 로컬에 저장하고 활성화했습니다.'
+          : 'Jev API 키를 로컬에 저장했습니다. (현재 비활성 상태)'
+        : 'API 키 없이 로컬 매칭 모드로 저장했습니다.'
+    );
   };
 
   const handleLoadLocalKeyFile = async () => {
@@ -159,7 +220,9 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
 
   const handleClearKey = () => {
     setDraftKey('');
+    setDraftEnabled(false);
     setConnBanner('');
+    setConfirmClearKey(false);
     const next: JevConfig = { ...config, enabled: false, apiKey: '' };
     onChangeConfig(next);
     saveJevConfig(next);
@@ -196,6 +259,17 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
     }
   };
 
+  const recordResultToHistory = (res: QaEvaluationResult, forcePin?: boolean) => {
+    if (detectPiiInQuery(res.query).length > 0) return;
+    try {
+      setSavedSearches((prev) =>
+        upsertQaSearchEntry(prev, res, forcePin ? { pin: true } : undefined)
+      );
+    } catch {
+      // ignore invalid history items
+    }
+  };
+
   const runSearch = async (targetQuery: string) => {
     const trimmed = targetQuery.trim();
     if (!trimmed) {
@@ -209,20 +283,177 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
 
     setLoading(true);
     try {
+      let res: QaEvaluationResult;
       if (isJevReady) {
-        const res = await evaluateInquiryWithJev(config, trimmed);
-        setResult(res);
+        res = await evaluateInquiryWithJev(config, trimmed);
       } else {
-        const res = rankQaCardsLocally(trimmed);
-        setResult(res);
+        res = rankQaCardsLocally(trimmed);
+      }
+      setResult(res);
+      if (autoRecordHistory) {
+        recordResultToHistory(res, false);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '조회 중 오류가 발생했습니다.';
       onNotify('error', `${msg} (오프라인 로컬 매칭 결과를 대신 표시합니다)`);
-      setResult(rankQaCardsLocally(trimmed));
+      const fallback = rankQaCardsLocally(trimmed);
+      setResult(fallback);
+      if (autoRecordHistory) {
+        recordResultToHistory(fallback, false);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const pinnedItems = useMemo(() => savedSearches.filter((i) => i.pinned), [savedSearches]);
+  const recentItems = useMemo(() => savedSearches.filter((i) => !i.pinned), [savedSearches]);
+
+  const currentResultSavedEntry = useMemo(() => {
+    if (!result) return undefined;
+    const key = normalizeQueryKey(result.query);
+    return savedSearches.find((i) => normalizeQueryKey(i.query) === key);
+  }, [result, savedSearches]);
+
+  const isCurrentResultPinned = Boolean(currentResultSavedEntry?.pinned);
+
+  const visibleSavedItems = useMemo(() => {
+    const pool = historyTab === 'pinned' ? pinnedItems : recentItems;
+    const kw = savedFilter.trim().toLowerCase();
+    if (!kw) return pool;
+    return pool.filter(
+      (i) =>
+        i.query.toLowerCase().includes(kw) ||
+        i.memo.toLowerCase().includes(kw) ||
+        i.topCardTitle.toLowerCase().includes(kw) ||
+        i.topPdfRef.toLowerCase().includes(kw)
+    );
+  }, [historyTab, pinnedItems, recentItems, savedFilter]);
+
+  const handleToggleSaveCurrent = () => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      onNotify('info', '먼저 문의 내용을 입력하거나 검색해 주세요.');
+      return;
+    }
+    if (detectPiiInQuery(trimmed).length > 0) {
+      onNotify('error', '개인식별정보가 포함된 문의는 검색 저장함에 저장할 수 없습니다.');
+      return;
+    }
+
+    const activeRes =
+      result && normalizeQueryKey(result.query) === normalizeQueryKey(trimmed)
+        ? result
+        : rankQaCardsLocally(trimmed);
+    if (!result || normalizeQueryKey(result.query) !== normalizeQueryKey(trimmed)) {
+      setResult(activeRes);
+    }
+
+    const key = normalizeQueryKey(activeRes.query);
+    const existing = savedSearches.find((i) => normalizeQueryKey(i.query) === key);
+    if (existing?.pinned) {
+      setSavedSearches((prev) => togglePinQaSearch(prev, existing.id));
+      onNotify('info', '저장된 문의 고정을 해제했습니다.');
+      return;
+    }
+
+    try {
+      setSavedSearches((prev) => upsertQaSearchEntry(prev, activeRes, { pin: true }));
+      setHistoryTab('pinned');
+      setHistoryOpen(true);
+      onNotify('success', '검색 결과를 [저장된 문의]에 고정했습니다.');
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : '검색 저장에 실패했습니다.');
+    }
+  };
+
+  const handleTogglePinItem = (item: SavedQaSearchItem) => {
+    setSavedSearches((prev) => togglePinQaSearch(prev, item.id));
+    onNotify(
+      'info',
+      item.pinned ? '북마크 고정을 해제했습니다.' : '자주 쓰는 문의로 고정 저장했습니다.'
+    );
+  };
+
+  const handleSaveMemoItem = (id: string) => {
+    try {
+      setSavedSearches((prev) => updateQaSearchMemo(prev, id, draftMemo));
+      setEditingMemoId(null);
+      setDraftMemo('');
+      onNotify('success', '문의 메모를 저장했습니다.');
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : '메모 저장 실패');
+    }
+  };
+
+  const handleRestoreSavedItem = (item: SavedQaSearchItem) => {
+    setQuery(item.query);
+    setResult(rehydrateQaResult(item));
+    onNotify('info', '저장된 근거 판별 결과를 불러왔습니다.');
+  };
+
+  const handleExportSaved = async () => {
+    if (savedSearches.length === 0) {
+      onNotify('info', '내보낼 저장 항목이 없습니다.');
+      return;
+    }
+    try {
+      const fileName = `전보문의_검색저장함_${getLocalDateString()}.json`;
+      const bytes = new TextEncoder().encode(JSON.stringify(savedSearches, null, 2));
+      const res = await saveFileLocally(fileName, bytes, 'application/json');
+      onNotify(
+        'success',
+        res.savedInTauri ? `저장 완료: ${res.pathOrName}` : `다운로드 시작: ${res.pathOrName}`,
+        res.savedInTauri
+      );
+    } catch (err) {
+      onNotify('error', `검색 저장함 내보내기 실패: ${err instanceof Error ? err.message : '알 수 없는 오류'}`);
+    }
+  };
+
+  const handleImportSaved = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const res = sanitizeImportedQaSearches(parsed);
+        if (!res.valid) {
+          onNotify('error', res.errorReason ?? '유효한 검색 저장함 JSON 파일이 아닙니다.');
+          return;
+        }
+        setSavedSearches((prev) => {
+          const map = new Map<string, SavedQaSearchItem>();
+          for (const item of res.items) {
+            map.set(normalizeQueryKey(item.query), item);
+          }
+          for (const item of prev) {
+            const key = normalizeQueryKey(item.query);
+            if (!map.has(key)) {
+              map.set(key, item);
+            } else if (item.pinned && !map.get(key)!.pinned) {
+              map.set(key, { ...map.get(key)!, pinned: true });
+            }
+          }
+          return Array.from(map.values()).sort((a, b) => {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+            return b.savedAt.localeCompare(a.savedAt);
+          });
+        });
+        setHistoryOpen(true);
+        onNotify(
+          'success',
+          `[${file.name}]에서 ${res.items.length}건을 불러왔습니다.${
+            res.rejectedCount > 0 ? ` (개인정보·형식 제외 ${res.rejectedCount}건)` : ''
+          }`
+        );
+      } catch {
+        onNotify('error', 'JSON 파일을 읽는 중 오류가 발생했습니다.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const handleCopyReply = async (cardTitle: string, pdfRef: string, directAnswer: string, checks: string[]) => {
@@ -268,6 +499,37 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
         </button>
       </div>
 
+      {/* Pending Local JEV_Key1.txt Consent Banner (S-02) */}
+      {pendingConsentKey && !config.apiKey && (
+        <div className="bg-amber-50 border border-amber-400 rounded p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5 text-amber-950">
+            <div className="font-extrabold flex items-center gap-1.5">
+              <FileKey2 className="w-4 h-4 text-amber-700 shrink-0" />
+              실행 폴더에서 로컬 JEV_Key1.txt 파일이 감지되었습니다.
+            </div>
+            <p className="text-amber-900">
+              허용 시 비식별 질의가 TypeSafe Jev 외부 API({draftEndpoint})로 전송됩니다. 오프라인 로컬 매칭만 사용하려면 [무시]를 누르세요.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPendingConsentKey(null)}
+              className="px-2.5 py-1.5 font-bold bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 rounded"
+            >
+              무시(오프라인 유지)
+            </button>
+            <button
+              type="button"
+              onClick={handleAcceptLocalKeyConsent}
+              className="px-3 py-1.5 font-bold bg-navy-900 hover:bg-navy-800 text-white rounded"
+            >
+              동의 및 Jev 활성화
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Collapsible Jev API Settings */}
       {showSettings && (
         <div className="bg-white border border-navy-700 rounded p-4 space-y-3">
@@ -281,9 +543,12 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
               <input
                 type="checkbox"
-                checked={config.enabled}
+                aria-label="Jev 결정 모델 사용"
+                checked={draftEnabled}
                 onChange={(e) => {
-                  const next = { ...config, enabled: e.target.checked };
+                  const checked = e.target.checked;
+                  setDraftEnabled(checked);
+                  const next = { ...config, enabled: checked };
                   onChangeConfig(next);
                   saveJevConfig(next);
                 }}
@@ -297,6 +562,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               <label className="block font-bold text-slate-700 mb-1">TypeSafe API Key (비밀번호 숨김)</label>
               <input
                 type="password"
+                aria-label="TypeSafe API Key"
                 value={draftKey}
                 onChange={(e) => setDraftKey(e.target.value)}
                 placeholder="api_... (브라우저/PC 로컬에만 저장)"
@@ -307,6 +573,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               <label className="block font-bold text-slate-700 mb-1">API 엔드포인트</label>
               <input
                 type="text"
+                aria-label="API 엔드포인트"
                 value={draftEndpoint}
                 onChange={(e) => setDraftEndpoint(e.target.value)}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-xs"
@@ -316,6 +583,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               <label className="block font-bold text-slate-700 mb-1">모델명</label>
               <input
                 type="text"
+                aria-label="모델명"
                 value={draftModel}
                 onChange={(e) => setDraftModel(e.target.value)}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-xs"
@@ -340,14 +608,35 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                 키 파일(.txt) 선택
                 <input type="file" accept=".txt" onChange={handleFileKeyUpload} className="hidden" />
               </label>
-              <button
-                type="button"
-                onClick={handleClearKey}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-rose-50 border border-rose-300 hover:bg-rose-100 text-rose-800 rounded"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                키 삭제
-              </button>
+              {confirmClearKey ? (
+                <div className="inline-flex items-center gap-1 bg-rose-50 border border-rose-300 rounded px-2 py-1 text-xs">
+                  <span className="font-bold text-rose-900">키를 삭제할까요?</span>
+                  <button
+                    type="button"
+                    onClick={handleClearKey}
+                    className="px-2 py-0.5 font-bold bg-rose-700 text-white rounded hover:bg-rose-800"
+                  >
+                    삭제 확인
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearKey(false)}
+                    className="px-2 py-0.5 font-medium bg-white border border-slate-300 text-slate-700 rounded hover:bg-slate-100"
+                  >
+                    취소
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearKey(true)}
+                  disabled={!draftKey && !config.apiKey}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-rose-50 border border-rose-300 hover:bg-rose-100 text-rose-800 rounded disabled:opacity-40"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  키 삭제
+                </button>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -393,6 +682,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
             <input
               type="text"
+              aria-label="교원·교장 문의 키워드 입력"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -404,15 +694,35 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               className="w-full pl-9 pr-3 py-2 text-[13px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => void runSearch(query)}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded shrink-0 disabled:opacity-50"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-            {loading ? 'PDF 근거 판별 중...' : '근거 즉시조회'}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void runSearch(query)}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded shrink-0 disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+              {loading ? 'PDF 근거 판별 중...' : '근거 즉시조회'}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleSaveCurrent}
+              disabled={!query.trim() || loading}
+              className={`inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-bold rounded border shrink-0 disabled:opacity-45 ${
+                isCurrentResultPinned
+                  ? 'bg-amber-100 border-amber-500 text-amber-950 hover:bg-amber-200'
+                  : 'bg-white border-slate-300 text-navy-900 hover:bg-slate-100'
+              }`}
+              title="현재 문의와 근거 결과를 검색 저장함에 고정/해제"
+            >
+              <Star
+                className={`w-3.5 h-3.5 ${
+                  isCurrentResultPinned ? 'fill-amber-500 text-amber-600' : 'text-navy-900'
+                }`}
+              />
+              {isCurrentResultPinned ? '저장됨' : '검색 저장'}
+            </button>
+          </div>
         </div>
 
         {piiFindings.length > 0 && (
@@ -439,6 +749,262 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Saved Searches & Recent History Card */}
+      <div className="bg-white border border-slate-300 rounded overflow-hidden">
+        <div className="px-4 py-2.5 bg-[#f8fafc] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Bookmark className="w-4 h-4 text-navy-900 shrink-0" />
+            <span className="text-xs font-extrabold text-navy-900">검색 저장함 · 최근 조회 기록</span>
+            <div className="inline-flex rounded border border-slate-300 bg-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryTab('pinned');
+                  setHistoryOpen(true);
+                }}
+                className={`px-2.5 py-1 text-xs font-bold inline-flex items-center gap-1 ${
+                  historyTab === 'pinned'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Star className="w-3 h-3" />
+                저장된 문의 ({pinnedItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHistoryTab('recent');
+                  setHistoryOpen(true);
+                }}
+                className={`px-2.5 py-1 text-xs font-bold inline-flex items-center gap-1 border-l border-slate-300 ${
+                  historyTab === 'recent'
+                    ? 'bg-navy-900 text-white'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Clock className="w-3 h-3" />
+                최근 기록 ({recentItems.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                aria-label="최근 조회 자동기록"
+                checked={autoRecordHistory}
+                onChange={(e) => setAutoRecordHistory(e.target.checked)}
+              />
+              자동기록
+            </label>
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded"
+            >
+              {historyOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              {historyOpen ? '접기' : '펼치기'}
+            </button>
+          </div>
+        </div>
+
+        {historyOpen && (
+          <div className="p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="text"
+                aria-label="저장된 검색 필터"
+                value={savedFilter}
+                onChange={(e) => setSavedFilter(e.target.value)}
+                placeholder="저장된 질문·메모·근거조항 검색..."
+                className="flex-1 min-w-[200px] px-2.5 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleExportSaved()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded"
+                >
+                  <Download className="w-3.5 h-3.5 text-navy-900" />
+                  목록 백업
+                </button>
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded cursor-pointer">
+                  <Upload className="w-3.5 h-3.5 text-navy-900" />
+                  가져오기
+                  <input type="file" accept=".json" onChange={handleImportSaved} className="hidden" />
+                </label>
+                {historyTab === 'recent' && recentItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedSearches((prev) => clearUnpinnedQaHistory(prev));
+                      onNotify('info', '고정되지 않은 최근 조회 기록을 비웠습니다.');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-rose-50 border border-rose-300 hover:bg-rose-100 text-rose-800 rounded"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    최근기록 비우기
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {visibleSavedItems.length === 0 ? (
+              <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-4 text-center">
+                {historyTab === 'pinned'
+                  ? '저장된 문의가 없습니다. 조회 후 [검색 저장] 또는 별표(☆)를 눌러 자주 받는 문의를 고정해 두세요.'
+                  : '최근 조회 기록이 없습니다. 문의를 조회하면 비식별 이력이 이곳에 자동 저장됩니다.'}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200 border border-slate-200 rounded max-h-[260px] overflow-y-auto">
+                {visibleSavedItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-2.5 hover:bg-slate-50 flex flex-col gap-1.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePinItem(item)}
+                          aria-label={item.pinned ? '저장 고정 해제' : '저장된 문의로 고정'}
+                          className="mt-0.5 shrink-0 text-amber-500 hover:text-amber-600"
+                          title={item.pinned ? '고정 해제' : '저장된 문의로 고정'}
+                        >
+                          <Star
+                            className={`w-4 h-4 ${
+                              item.pinned ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
+                            }`}
+                          />
+                        </button>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreSavedItem(item)}
+                            className="text-left font-bold text-navy-900 hover:text-busan-700 hover:underline korean-prose block"
+                            title="클릭하여 저장 당시 근거 카드 즉시 불러오기"
+                          >
+                            {item.query}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold border ${
+                                item.answerStatus === 'clear_rule'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                  : item.answerStatus === 'need_condition_check'
+                                  ? 'bg-amber-50 text-amber-900 border-amber-300'
+                                  : 'bg-rose-50 text-rose-800 border-rose-300'
+                              }`}
+                            >
+                              {item.answerStatus === 'clear_rule'
+                                ? '즉시응대'
+                                : item.answerStatus === 'need_condition_check'
+                                ? '조건확인'
+                                : '범위외'}
+                            </span>
+                            <span className="font-mono bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-slate-700">
+                              {item.topPdfRef}
+                            </span>
+                            <span className="text-slate-700 font-medium break-keep">
+                              {item.topCardTitle}
+                            </span>
+                            <span className="text-slate-500 tabular-nums">· {item.savedAt}</span>
+                          </div>
+                          {item.memo && editingMemoId !== item.id && (
+                            <div className="text-[11px] bg-amber-50/80 border border-amber-200 text-amber-950 px-2 py-1 rounded korean-prose">
+                              <strong>메모:</strong> {item.memo}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery(item.query);
+                            void runSearch(item.query);
+                          }}
+                          className="px-2 py-1 text-[11px] font-bold bg-white border border-slate-300 hover:bg-blue-50 text-navy-900 rounded inline-flex items-center gap-1"
+                          title="현재 설정(Jev/로컬)으로 다시 실시간 조회"
+                        >
+                          <RotateCw className="w-3 h-3" />
+                          재조회
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingMemoId === item.id) {
+                              setEditingMemoId(null);
+                              setDraftMemo('');
+                            } else {
+                              setEditingMemoId(item.id);
+                              setDraftMemo(item.memo);
+                            }
+                          }}
+                          className="p-1 text-slate-600 hover:text-navy-900 hover:bg-slate-100 rounded border border-transparent hover:border-slate-300"
+                          aria-label="문의 메모 편집"
+                          title="메모 추가/수정"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSavedSearches((prev) => removeQaSearch(prev, item.id));
+                            onNotify('info', '저장 항목을 삭제했습니다.');
+                          }}
+                          className="p-1 text-rose-700 hover:bg-rose-50 rounded border border-transparent hover:border-rose-300"
+                          aria-label="저장 항목 삭제"
+                          title="삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {editingMemoId === item.id && (
+                      <div className="flex items-center gap-1.5 pl-6">
+                        <input
+                          type="text"
+                          aria-label="문의 메모 입력"
+                          value={draftMemo}
+                          onChange={(e) => setDraftMemo(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSaveMemoItem(item.id);
+                          }}
+                          placeholder="비식별 메모 입력 (예: 서부 초등 교감단 질의 빈출)..."
+                          className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveMemoItem(item.id)}
+                          className="px-2.5 py-1 text-xs font-bold bg-navy-900 text-white rounded hover:bg-navy-800"
+                        >
+                          저장
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingMemoId(null);
+                            setDraftMemo('');
+                          }}
+                          className="px-2 py-1 text-xs font-medium bg-white border border-slate-300 rounded text-slate-700 hover:bg-slate-100"
+                        >
+                          취소
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Results Area */}
@@ -483,16 +1049,34 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               </div>
             </div>
 
-            {result.suggestedTab !== 'none' && TAB_LABELS[result.suggestedTab] && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => onNavigateTab(result.suggestedTab as TabId)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded shrink-0"
+                onClick={handleToggleSaveCurrent}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded border shrink-0 ${
+                  isCurrentResultPinned
+                    ? 'bg-amber-100 border-amber-500 text-amber-950 hover:bg-amber-200'
+                    : 'bg-white border-slate-300 text-navy-900 hover:bg-slate-100'
+                }`}
               >
-                {TAB_LABELS[result.suggestedTab]} 열기
-                <ArrowRight className="w-3.5 h-3.5" />
+                <Star
+                  className={`w-3.5 h-3.5 ${
+                    isCurrentResultPinned ? 'fill-amber-500 text-amber-600' : 'text-navy-900'
+                  }`}
+                />
+                {isCurrentResultPinned ? '북마크 저장됨' : '이 검색 결과 저장'}
               </button>
-            )}
+              {result.suggestedTab !== 'none' && TAB_LABELS[result.suggestedTab] && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(result.suggestedTab as TabId)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded shrink-0"
+                >
+                  {TAB_LABELS[result.suggestedTab]} 열기
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Evidence Cards */}
@@ -543,11 +1127,11 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
 
                 <h4 className="text-sm font-extrabold text-navy-900">{card.title}</h4>
 
-                <div className="bg-blue-50/70 border border-blue-200 rounded p-3 text-[13px] font-bold text-slate-900 leading-relaxed">
+                <div className="bg-blue-50/70 border border-blue-200 rounded p-3 text-[13px] font-bold text-slate-900 korean-prose whitespace-pre-line">
                   [즉시 응대 핵심] {card.directAnswer}
                 </div>
 
-                <div className="bg-[#f8fafc] border border-slate-200 rounded p-2.5 text-xs text-slate-700 leading-relaxed">
+                <div className="bg-[#f8fafc] border border-slate-200 rounded p-2.5 text-xs text-slate-700 korean-prose whitespace-pre-line">
                   <strong className="text-navy-900">PDF 원문 근거: </strong>
                   {card.verbatimBasis}
                 </div>
@@ -556,7 +1140,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                   <div className="text-xs font-bold text-slate-700 mb-1">상대방에게 되물을 확인 조건:</div>
                   <ul className="space-y-1">
                     {card.followUpChecks.map((chk, i) => (
-                      <li key={i} className="text-xs text-slate-800 flex items-start gap-1.5">
+                      <li key={i} className="text-xs text-slate-800 korean-prose flex items-start gap-1.5">
                         <span className="text-busan-700 font-bold">▪</span>
                         <span>{chk}</span>
                       </li>

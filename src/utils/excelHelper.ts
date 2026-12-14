@@ -8,23 +8,32 @@ import {
   TransferRosterRow,
   TransferScope,
 } from '../types/transfer';
+import { OFFICE_ZONE_COUNT } from '../data/schools';
 import { anonymizeName } from './rulesEngine';
 import { saveFileLocally } from './nativeBridge';
 
 const VALID_ROLES: TeacherRole[] = [
+  '유치원특수',
+  '전문상담',
+  '유치원',
   '초등',
   '특수',
-  '유치원',
-  '유치원특수',
   '보건',
   '영양',
   '사서',
-  '전문상담',
   '수석',
 ];
 
 function parseRole(val: unknown): TeacherRole {
-  const s = String(val ?? '초등').trim();
+  const s = String(val ?? '초등').trim().replace(/\s+/g, '');
+  const exact = VALID_ROLES.find((r) => r === s);
+  if (exact) return exact;
+  if (s.includes('유치원특수') || (s.includes('유치원') && s.includes('특수'))) {
+    return '유치원특수';
+  }
+  if (s.includes('상담')) {
+    return '전문상담';
+  }
   for (const r of VALID_ROLES) {
     if (s.includes(r)) return r;
   }
@@ -70,7 +79,8 @@ function pick(row: Record<string, unknown>, keys: string[]): unknown {
 
 export function parseRosterWorkbook(
   buffer: ArrayBuffer,
-  autoAnonymize: boolean
+  autoAnonymize: boolean,
+  defaultOffice: EducationOffice = '서부'
 ): { rows: TransferRosterRow[]; detectedColumns: string[]; anonymizedCount: number } {
   const wb = XLSX.read(buffer, { type: 'array' });
   const firstSheet = wb.Sheets[wb.SheetNames[0]];
@@ -97,11 +107,34 @@ export function parseRosterWorkbook(
     else if (hopeOfficeRaw.includes('해운대')) hopeOffice = '해운대';
     else if (hopeOfficeRaw.includes('서부')) hopeOffice = '서부';
 
+    const role = parseRole(pick(raw, ['직위', '교사구분', '구분']));
+    const transferType = parseCategory(pick(raw, ['전보종류', '전보구분', '종류']));
+    const scope = parseScope(pick(raw, ['전보범위', '관내청간', '범위']));
+
+    const targetOffice: EducationOffice =
+      scope === '청간' && hopeOffice ? hopeOffice : defaultOffice;
+    const defaultZonesCount =
+      role === '유치원' ||
+      role === '유치원특수' ||
+      transferType === '특례' ||
+      transferType === '초빙' ||
+      transferType === '특별전보'
+        ? 0
+        : OFFICE_ZONE_COUNT[targetOffice];
+    const defaultSchoolsCount =
+      transferType === '초빙'
+        ? 1
+        : transferType === '특별전보'
+        ? 0
+        : role === '유치원' || role === '유치원특수'
+        ? 15
+        : 10;
+
     return {
       anonId,
-      role: parseRole(pick(raw, ['직위', '교사구분', '구분'])),
-      transferType: parseCategory(pick(raw, ['전보종류', '전보구분', '종류'])),
-      scope: parseScope(pick(raw, ['전보범위', '관내청간', '범위'])),
+      role,
+      transferType,
+      scope,
       grade: parseGrade(pick(raw, ['현임교급지', '급지'])),
       yearsAtSchool: parseNum(pick(raw, ['현임교근무년수', '근무연한', '현임교근무기간'])) ?? 4,
       totalCareerYears: parseNum(pick(raw, ['총교육경력', '교육경력'])) ?? 10,
@@ -115,8 +148,8 @@ export function parseRosterWorkbook(
       reportedBonusTotal: parseNum(pick(raw, ['가산점합계', '가산점총점', '가산점'])),
       bonusDetailsText: String(pick(raw, ['가산점내역', '가산점내용', '가산항목']) ?? ''),
       hasTeachingAllowance1: hasAllowance,
-      preferredSchoolsCount: parseNum(pick(raw, ['희망학교수', '희망교수'])) ?? 10,
-      preferredZonesCount: parseNum(pick(raw, ['희망구역수', '구역수'])) ?? 4,
+      preferredSchoolsCount: parseNum(pick(raw, ['희망학교수', '희망교수'])) ?? defaultSchoolsCount,
+      preferredZonesCount: parseNum(pick(raw, ['희망구역수', '구역수'])) ?? defaultZonesCount,
       specialReason: String(pick(raw, ['비고', '특례사유', '사유']) ?? ''),
       hopeOffice,
     };

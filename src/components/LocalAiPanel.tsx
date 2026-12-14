@@ -145,6 +145,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
           <div>
             <label className="block font-bold text-slate-700 mb-1">서버 종류</label>
             <select
+              aria-label="로컬 AI 서버 종류"
               value={config.provider}
               onChange={(e) => {
                 const nextProv = e.target.value as LocalAiProvider;
@@ -162,6 +163,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
             <label className="block font-bold text-slate-700 mb-1">로컬 주소 (localhost 전용)</label>
             <input
               type="text"
+              aria-label="로컬 AI 서버 주소"
               value={config.baseUrl}
               onChange={(e) => onChangeConfig({ ...config, baseUrl: e.target.value })}
               placeholder="http://127.0.0.1:11434"
@@ -172,6 +174,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
             <label className="block font-bold text-slate-700 mb-1">모델 선택</label>
             <div className="flex gap-1.5 min-w-0">
               <select
+                aria-label="로컬 AI 모델 선택"
                 value={config.model}
                 onChange={(e) => onChangeConfig({ ...config, model: e.target.value })}
                 className="flex-1 min-w-0 w-full px-2 py-1.5 border border-slate-300 rounded bg-white text-xs"

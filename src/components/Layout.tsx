@@ -8,6 +8,8 @@ import {
   FileCheck2,
   FolderDown,
   LayoutDashboard,
+  Minus,
+  Plus,
   Printer,
   ShieldCheck,
   Type,
@@ -26,7 +28,7 @@ interface LayoutProps {
   selectedOffice: EducationOffice;
   onOfficeChange: (office: EducationOffice) => void;
   textScale: TextScale;
-  onToggleTextScale: () => void;
+  onChangeTextScale: (scale: TextScale) => void;
   localAiConfig: LocalAiConfig;
   onToggleLocalAi: () => void;
   children: React.ReactNode;
@@ -45,6 +47,13 @@ const NAV_ITEMS: { id: TabId; label: string; sub: string; icon: React.ComponentT
 
 const OFFICES: EducationOffice[] = ['서부', '남부', '북부', '동래', '해운대'];
 
+const SCALE_STEPS: { value: TextScale; label: string; pct: string }[] = [
+  { value: 'normal', label: '보통', pct: '100%' },
+  { value: 'large', label: '크게', pct: '115%' },
+  { value: 'xlarge', label: '더 크게', pct: '130%' },
+  { value: 'xxlarge', label: '특대', pct: '145%' },
+];
+
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   onTabChange,
@@ -53,12 +62,14 @@ export const Layout: React.FC<LayoutProps> = ({
   selectedOffice,
   onOfficeChange,
   textScale,
-  onToggleTextScale,
+  onChangeTextScale,
   localAiConfig,
   onToggleLocalAi,
   children,
 }) => {
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const scaleIdx = Math.max(0, SCALE_STEPS.findIndex((s) => s.value === textScale));
+  const currentScaleInfo = SCALE_STEPS[scaleIdx] ?? SCALE_STEPS[0];
   const visibleNavItems = localAiConfig.enabled
     ? NAV_ITEMS
     : NAV_ITEMS.filter((item) => item.id !== 'localAi');
@@ -66,7 +77,7 @@ export const Layout: React.FC<LayoutProps> = ({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f3f5f8] text-slate-900">
       {/* Official Government-style Left Sidebar */}
-      <aside className="w-full lg:w-64 bg-navy-900 text-white flex flex-col shrink-0 border-r border-navy-800">
+      <aside className="w-full lg:w-[17rem] bg-navy-900 text-white flex flex-col shrink-0 border-r border-navy-800">
         <div className="px-4 py-3.5 border-b border-navy-700 bg-[#152b4b]">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded bg-busan-600 border border-blue-400/50 flex items-center justify-center font-extrabold text-xs tracking-tighter">
@@ -124,6 +135,7 @@ export const Layout: React.FC<LayoutProps> = ({
               관할 교육지원청
             </label>
             <select
+              aria-label="관할 교육지원청 선택"
               value={selectedOffice}
               onChange={(e) => onOfficeChange(e.target.value as EducationOffice)}
               className="w-full bg-navy-900 border border-navy-600 text-white text-xs font-semibold rounded px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400"
@@ -156,13 +168,13 @@ export const Layout: React.FC<LayoutProps> = ({
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${active ? 'text-amber-300' : 'text-blue-300'}`} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] leading-snug flex items-center justify-between gap-1">
-                    <span className="truncate">
+                  <div className="text-[13px] leading-snug flex items-start justify-between gap-1">
+                    <span className="break-keep leading-snug">
                       {index + 1}. {item.label}
                     </span>
                     {isAiTab && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${
+                        className={`text-[10px] px-1.5 py-0.2 rounded font-bold shrink-0 ${
                           localAiConfig.enabled
                             ? 'bg-emerald-600 text-white'
                             : 'bg-navy-700 text-slate-300'
@@ -172,7 +184,7 @@ export const Layout: React.FC<LayoutProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-300/85 truncate">{item.sub}</div>
+                  <div className="text-[11px] text-slate-300/90 break-keep leading-snug mt-0.5">{item.sub}</div>
                 </div>
               </button>
             );
@@ -220,15 +232,45 @@ export const Layout: React.FC<LayoutProps> = ({
               <Bot className="w-3.5 h-3.5 text-navy-900" />
               로컬 AI: {localAiConfig.enabled ? 'ON' : 'OFF'}
             </button>
-            <button
-              type="button"
-              onClick={onToggleTextScale}
-              className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-              title="화면 글자 크기 전환"
+            <div
+              className="inline-flex items-center rounded border border-slate-300 bg-white overflow-hidden"
+              role="group"
+              aria-label="글자 크기 조절"
             >
-              <Type className="w-3.5 h-3.5 text-navy-900" />
-              글자: {textScale === 'large' ? '크게' : '보통'}
-            </button>
+              <button
+                type="button"
+                aria-label="글자 크기 축소"
+                disabled={scaleIdx <= 0}
+                onClick={() => onChangeTextScale(SCALE_STEPS[Math.max(0, scaleIdx - 1)].value)}
+                className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-white border-r border-slate-300"
+                title="글자 작게 (Alt + -)"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeTextScale(SCALE_STEPS[(scaleIdx + 1) % SCALE_STEPS.length].value)}
+                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 hover:bg-slate-100 text-slate-800 whitespace-nowrap"
+                title="클릭하여 글자 크기 단계 순환 (Alt + +/- 확대·축소, Alt + 0 초기화)"
+              >
+                <Type className="w-3.5 h-3.5 text-navy-900 shrink-0" />
+                <span>
+                  글자: {currentScaleInfo.label} ({currentScaleInfo.pct})
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="글자 크기 확대"
+                disabled={scaleIdx >= SCALE_STEPS.length - 1}
+                onClick={() =>
+                  onChangeTextScale(SCALE_STEPS[Math.min(SCALE_STEPS.length - 1, scaleIdx + 1)].value)
+                }
+                className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-white border-l border-slate-300"
+                title="글자 크게 (Alt + +)"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => window.print()}
@@ -244,7 +286,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
         <UpdateBanner update={availableUpdate} onDismiss={() => setAvailableUpdate(null)} />
 
-        <div className="flex-1 p-4 lg:p-5 max-w-[1460px] w-full mx-auto">
+        <div className="flex-1 p-4 lg:p-5 max-w-[104rem] w-full mx-auto">
           {children}
         </div>
       </main>

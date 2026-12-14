@@ -24,6 +24,11 @@ import {
   UserMode,
 } from '../types/transfer';
 import { copyToClipboard, saveFileLocally } from '../utils/nativeBridge';
+import {
+  DEFAULT_CHECKLIST,
+  getLocalDateString,
+  sanitizeReviewRecords,
+} from '../utils/recordValidator';
 import { ConfirmDialogState } from './ToastBar';
 
 interface SupervisorDashboardProps {
@@ -139,7 +144,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   }, [selectedSchoolId, filteredRows, mergedRows]);
 
   const handleToggleChecklist = (rec: SchoolReviewRecord, key: keyof SchoolChecklistState) => {
-    const nextChecklist = { ...rec.checklist, [key]: !rec.checklist[key] };
+    const baseChecklist = rec.checklist ?? DEFAULT_CHECKLIST;
+    const nextChecklist = { ...baseChecklist, [key]: !baseChecklist[key] };
     const checkedCount = Object.values(nextChecklist).filter(Boolean).length;
     let nextStatus = rec.status;
     if (userMode === 'supervisor' && checkedCount === 7 && rec.errorCount === 0 && rec.status !== '보완요청') {
@@ -165,7 +171,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
 
   const handleExportJson = async () => {
     try {
-      const fileName = `전보검토현황_${office}_${new Date().toISOString().slice(0, 10)}.json`;
+      const fileName = `전보검토현황_전체지원청_${getLocalDateString()}.json`;
       const bytes = new TextEncoder().encode(JSON.stringify(records, null, 2));
       const res = await saveFileLocally(fileName, bytes, 'application/json');
       onNotify(
@@ -185,12 +191,17 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
-        if (parsed && typeof parsed === 'object') {
-          onImportRecords(parsed);
-          onNotify('success', `[${file.name}] 검토 현황 백업을 성공적으로 불러왔습니다.`);
-        } else {
-          onNotify('error', '올바른 검토현황 JSON 형식이 아닙니다.');
+        const res = sanitizeReviewRecords(parsed);
+        if (!res.valid) {
+          onNotify('error', res.errorReason ?? '올바른 검토현황 JSON 형식이 아닙니다.');
+          return;
         }
+        onImportRecords(res.records);
+        const detail =
+          res.repairedCount > 0 || res.rejectedCount > 0
+            ? ` (${res.acceptedCount}교 반영, 누락필드 복구 ${res.repairedCount}건, 무시 ${res.rejectedCount}건)`
+            : ` (${res.acceptedCount}교 반영)`;
+        onNotify('success', `[${file.name}] 검토 현황 백업을 불러왔습니다.${detail}`);
       } catch {
         onNotify('error', 'JSON 파일을 파싱하는 중 오류가 발생했습니다.');
       }
@@ -329,7 +340,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded"
               >
                 <Download className="w-3.5 h-3.5 text-navy-900" />
-                현황 백업
+                전체 백업
               </button>
               <label className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded cursor-pointer">
                 <Upload className="w-3.5 h-3.5 text-navy-900" />
@@ -364,6 +375,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
               <input
                 type="text"
+                aria-label="학교명 검색"
                 placeholder="학교명 검색..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -371,6 +383,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               />
             </div>
             <select
+              aria-label="구역 필터"
               value={zoneFilter}
               onChange={(e) => setZoneFilter(e.target.value)}
               className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
@@ -383,6 +396,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               ))}
             </select>
             <select
+              aria-label="급지 필터"
               value={gradeFilter}
               onChange={(e) => setGradeFilter(e.target.value)}
               className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
@@ -395,6 +409,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               ))}
             </select>
             <select
+              aria-label="검토 상태 필터"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-2 py-1 text-xs bg-white border border-slate-300 rounded font-medium"
@@ -422,7 +437,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               </thead>
               <tbody>
                 {filteredRows.map(({ school, rec }) => {
-                  const checkedCount = Object.values(rec.checklist).filter(Boolean).length;
+                  const checkedCount = Object.values(rec.checklist ?? DEFAULT_CHECKLIST).filter(Boolean).length;
                   const isSelected = selectedEntry?.school.id === school.id;
                   return (
                     <tr
@@ -448,7 +463,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                             {rec.errorCount}
                           </span>
                         ) : (
-                          <span className="text-slate-400">0</span>
+                          <span className="text-slate-500">0</span>
                         )}
                       </td>
                       <td className="py-2 px-2 text-center">
@@ -499,6 +514,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     )}
                   </div>
                   <select
+                    aria-label={`${selectedEntry.school.name} 검토 상태`}
                     value={selectedEntry.rec.status}
                     onChange={(e) =>
                       onUpdateRecord(selectedEntry.school.id, {
@@ -521,6 +537,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     <label className="text-xs font-bold text-slate-600 block mb-1">전보대상(명)</label>
                     <input
                       type="number"
+                      aria-label="전보대상 인원"
                       min={0}
                       value={selectedEntry.rec.applicantCount}
                       onChange={(e) =>
@@ -535,6 +552,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     <label className="text-xs font-bold text-rose-700 block mb-1">오류 건수</label>
                     <input
                       type="number"
+                      aria-label="오류 건수"
                       min={0}
                       value={selectedEntry.rec.errorCount}
                       onChange={(e) =>
@@ -549,6 +567,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     <label className="text-xs font-bold text-amber-700 block mb-1">경고 건수</label>
                     <input
                       type="number"
+                      aria-label="경고 건수"
                       min={0}
                       value={selectedEntry.rec.warningCount}
                       onChange={(e) =>
@@ -573,14 +592,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                       >
                         <input
                           type="checkbox"
-                          checked={selectedEntry.rec.checklist[item.key]}
+                          checked={Boolean(selectedEntry.rec.checklist?.[item.key])}
                           onChange={() => handleToggleChecklist(selectedEntry.rec, item.key)}
                           className="rounded text-busan-600"
                         />
                         <span
                           className={
-                            selectedEntry.rec.checklist[item.key]
-                              ? 'line-through text-slate-400'
+                            selectedEntry.rec.checklist?.[item.key]
+                              ? 'line-through text-slate-500'
                               : 'text-slate-800 font-medium'
                           }
                         >
@@ -597,6 +616,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                       보완 요청 사유 (비식별 코드 기준)
                     </label>
                     <select
+                      aria-label="근거조항 삽입"
                       value=""
                       onChange={(e) => {
                         if (!e.target.value) return;
@@ -616,6 +636,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     </select>
                   </div>
                   <textarea
+                    aria-label="보완 요청 사유"
                     rows={3}
                     placeholder="예: 교원#03 - 보직교사와 학폭담당 가산점 중복(세부기준 제9조제2항제2호16,17) 정정 요망"
                     value={selectedEntry.rec.supplementReason}
@@ -632,6 +653,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                   </label>
                   <input
                     type="text"
+                    aria-label="내부 처리 메모"
                     placeholder="예: 12.17 사송 접수 완료, 교감 유선 확인"
                     value={selectedEntry.rec.memo}
                     onChange={(e) =>

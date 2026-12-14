@@ -54,7 +54,23 @@ export interface QaEvidenceCard {
   relatedTab?: TabId;
 }
 
-export type TextScale = 'normal' | 'large';
+export interface SavedQaSearchItem {
+  id: string;
+  query: string;
+  pinned: boolean;
+  memo: string;
+  savedAt: string; // 로컬 YYYY-MM-DD HH:mm
+  mode: 'jev' | 'local';
+  answerStatus: 'clear_rule' | 'need_condition_check' | 'out_of_pdf';
+  statusConfidence: number;
+  suggestedTab: TabId | 'none';
+  topCardIds: string[];
+  topCardScores: number[];
+  topCardTitle: string;
+  topPdfRef: string;
+}
+
+export type TextScale = 'normal' | 'large' | 'xlarge' | 'xxlarge';
 
 export type LocalAiProvider = 'ollama' | 'openai_compatible';
 
