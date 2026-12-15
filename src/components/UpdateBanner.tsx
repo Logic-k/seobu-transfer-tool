@@ -31,7 +31,7 @@ export const UpdateHeaderButton: React.FC<{
   if (!isTauriEnvironment()) {
     return (
       <span
-        className="text-[11px] font-medium text-slate-600 px-2 py-0.5 bg-slate-100 rounded border border-slate-200"
+        className="text-[11px] font-semibold text-slate-700 px-2.5 py-0.5 bg-white/80 rounded-full border border-slate-300/80"
         title="자동 업데이트는 PC 설치형(.exe)에서만 지원됩니다"
       >
         웹 실행 모드
@@ -61,7 +61,7 @@ export const UpdateHeaderButton: React.FC<{
   return (
     <div className="flex items-center gap-1.5">
       {statusText && (
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded">
+        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2.5 py-0.5 rounded-full">
           <CheckCircle2 className="w-3.5 h-3.5" />
           {statusText}
         </span>
@@ -70,7 +70,7 @@ export const UpdateHeaderButton: React.FC<{
         type="button"
         onClick={() => void handleManualCheck()}
         disabled={checking}
-        className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-60"
+        className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border border-slate-300/80 bg-white/85 hover:bg-white text-slate-700 disabled:opacity-60"
       >
         <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
         {checking ? '확인 중' : '업데이트 확인'}
@@ -119,7 +119,7 @@ export const UpdateBanner: React.FC<{
   };
 
   return (
-    <div className="bg-busan-600 text-white px-5 py-2 border-b border-busan-700 flex flex-wrap items-center justify-between gap-2 no-print">
+    <div className="bg-gradient-to-r from-busan-600 to-teal-700 text-white px-5 py-2.5 rounded-2xl shadow-md border border-white/30 flex flex-wrap items-center justify-between gap-2 no-print">
       <div className="flex items-center gap-2 text-xs">
         <ArrowDownCircle className="w-4 h-4 shrink-0 text-amber-300" />
         <div>

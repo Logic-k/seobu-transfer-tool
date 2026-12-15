@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { QA_EVIDENCE_CARDS } from '../data/qaKnowledgeBase';
 import { JevConfig, QaEvidenceCard, TabId } from '../types/transfer';
+import { ExtendedEvidenceHit, searchExtendedOfficialData } from './extendedKnowledgeSearch';
 import { isTauriEnvironment } from './nativeBridge';
 
 export const JEV_STORAGE_KEY = 'seobu_jev_config_v1';
@@ -26,6 +27,7 @@ export interface QaEvaluationResult {
   statusConfidence: number;
   suggestedTab: TabId | 'none';
   matches: QaMatchItem[];
+  extendedHits?: ExtendedEvidenceHit[];
   latencyMs: number;
   modelName?: string;
   inputTokens?: number;
@@ -176,16 +178,26 @@ export function rankQaCardsLocally(query: string): QaEvaluationResult {
 
   const top = scored.slice(0, 5);
   const topScore = top[0]?.score ?? 0;
+  const extendedHits = searchExtendedOfficialData(query);
+  const topExtScore = extendedHits[0]?.score ?? 0;
+  const effectiveScore = Math.max(topScore, topExtScore);
+
   const answerStatus: AnswerStatus =
-    topScore >= 0.65 ? 'clear_rule' : topScore >= 0.3 ? 'need_condition_check' : 'out_of_pdf';
+    effectiveScore >= 0.65 ? 'clear_rule' : effectiveScore >= 0.3 ? 'need_condition_check' : 'out_of_pdf';
+
+  const suggestedTab: TabId | 'none' =
+    topExtScore > topScore && extendedHits[0]
+      ? extendedHits[0].relatedTab
+      : top[0]?.card.relatedTab ?? 'regulations';
 
   return {
     mode: 'local',
     query,
     answerStatus,
-    statusConfidence: topScore,
-    suggestedTab: top[0]?.card.relatedTab ?? 'regulations',
+    statusConfidence: effectiveScore,
+    suggestedTab,
     matches: top,
+    extendedHits,
     latencyMs: Math.max(1, Math.round(performance.now() - t0)),
   };
 }
@@ -353,15 +365,25 @@ export async function evaluateInquiryWithJev(
       ? rawStatus
       : 'need_condition_check';
 
+  const extendedHits = searchExtendedOfficialData(cleanQuery);
+  const topExtScore = extendedHits[0]?.score ?? 0;
   const maxCardProb = cardScores[0]?.score ?? 0;
   if (maxCardProb < 0.25) {
-    answerStatus = 'out_of_pdf';
+    answerStatus =
+      topExtScore >= 0.65
+        ? 'clear_rule'
+        : topExtScore >= 0.3
+        ? 'need_condition_check'
+        : 'out_of_pdf';
   }
 
-  const statusConfidence = metaResp.answers?.answerStatus?.confidence ?? maxCardProb;
+  const rawConfidence = metaResp.answers?.answerStatus?.confidence ?? maxCardProb;
+  const statusConfidence = Math.max(rawConfidence, topExtScore);
   const rawTab = metaResp.answers?.suggestedTab?.choice;
   const suggestedTab: TabId | 'none' =
-    rawTab === 'calculator' || rawTab === 'regulations' || rawTab === 'auditor' || rawTab === 'forms'
+    topExtScore > maxCardProb && extendedHits[0]
+      ? extendedHits[0].relatedTab
+      : rawTab === 'calculator' || rawTab === 'regulations' || rawTab === 'auditor' || rawTab === 'forms'
       ? rawTab
       : matches[0]?.card.relatedTab ?? 'regulations';
 
@@ -376,6 +398,7 @@ export async function evaluateInquiryWithJev(
     statusConfidence: roundProb(statusConfidence),
     suggestedTab,
     matches,
+    extendedHits,
     latencyMs: Math.round(performance.now() - t0),
     modelName: metaResp.model ?? model,
     inputTokens: totalInputTokens,

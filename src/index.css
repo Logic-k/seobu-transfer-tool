@@ -7,12 +7,34 @@
     font-family: 'Malgun Gothic', '맑은 고딕', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 14px;
     line-height: 1.55;
-    color: #1e293b;
-    background-color: #f3f5f8;
+    color: #0f172a;
+    background-color: #e9eef6;
     word-break: keep-all;
     overflow-wrap: break-word;
     line-break: strict;
     -webkit-font-smoothing: antialiased;
+  }
+
+  html[data-ui-theme='classic'] {
+    color: #1e293b;
+    background-color: #f3f5f8;
+  }
+
+  body {
+    min-height: 100vh;
+    overflow-x: clip;
+    background:
+      radial-gradient(circle at 12% 14%, #dce9f9 0%, transparent 45%),
+      radial-gradient(circle at 86% 18%, #f6eadb 0%, transparent 44%),
+      radial-gradient(circle at 52% 88%, #d7efe7 0%, transparent 50%),
+      linear-gradient(135deg, #e9eef6 0%, #f4efe8 52%, #e4edf7 100%);
+    background-attachment: fixed;
+    transition: background 0.3s ease;
+  }
+
+  html[data-ui-theme='classic'] body {
+    background: #f3f5f8;
+    background-attachment: scroll;
   }
 
   html.text-scale-lg {
@@ -43,6 +65,34 @@
     line-break: strict;
     text-wrap: pretty;
   }
+}
+
+/* Theme CSS Variables */
+html,
+html[data-ui-theme='glass'] {
+  --shell-bg: rgba(255, 255, 255, 0.58);
+  --shell-border: rgba(255, 255, 255, 0.82);
+  --glass-card: rgba(255, 255, 255, 0.72);
+  --glass-card-strong: rgba(255, 255, 255, 0.88);
+  --glass-sub: rgba(248, 250, 252, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.86);
+  --glass-inner-border: rgba(27, 54, 93, 0.11);
+  --shadow-shell: 0 24px 56px -18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --shadow-card: 0 10px 26px -12px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  --glass-blur: 20px;
+}
+
+html[data-ui-theme='classic'] {
+  --shell-bg: #ffffff;
+  --shell-border: #cbd5e1;
+  --glass-card: #ffffff;
+  --glass-card-strong: #ffffff;
+  --glass-sub: #f8fafc;
+  --glass-border: #cbd5e1;
+  --glass-inner-border: #cbd5e1;
+  --shadow-shell: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --glass-blur: 0px;
 }
 
 /* 고정 px 글꼴 클래스도 루트 글자 크기 배율에 맞춰 어휘·문단 비율이 함께 커지도록 rem으로 재정의 */
@@ -89,28 +139,289 @@ html.text-scale-2xl .korean-prose {
   font-variant-numeric: tabular-nums;
 }
 
+/* Gov Warm Glass Surfaces */
+.glass-shell {
+  background: var(--shell-bg);
+  border: 1px solid var(--shell-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  box-shadow: var(--shadow-shell);
+}
+
+.glass-card {
+  background: var(--glass-card);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(calc(var(--glass-blur) * 0.8)) saturate(125%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) * 0.8)) saturate(125%);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.glass-card-hover:hover {
+  transform: translateY(-2px);
+  background: var(--glass-card-strong);
+}
+
+.glass-sub {
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-inner-border);
+}
+
+/* Active KPI Glossy Emerald Gradient */
+.kpi-active-glass {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  box-shadow: 0 18px 34px -12px rgba(13, 148, 136, 0.44), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
+  position: relative;
+  overflow: hidden;
+}
+html[data-ui-theme='classic'] .kpi-active-glass {
+  background: linear-gradient(135deg, #1b365d 0%, #004ea2 100%) !important;
+  box-shadow: 0 6px 14px -6px rgba(27, 54, 93, 0.35) !important;
+}
+.kpi-active-glass::before {
+  content: '';
+  position: absolute;
+  top: -42%;
+  left: -25%;
+  width: 85%;
+  height: 85%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.28) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Hatched progress track */
+.hatch-track {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(100, 116, 139, 0.14),
+    rgba(100, 116, 139, 0.14) 5px,
+    rgba(255, 255, 255, 0.42) 5px,
+    rgba(255, 255, 255, 0.42) 10px
+  );
+}
+
+/* 3D Flip Cards (Grid stacking prevents clipping when enlarged or narrow) */
+.flip-scene {
+  perspective: 1000px;
+}
+.flip-card {
+  display: grid;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+.flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-back {
+  grid-area: 1 / 1;
+  transform: rotateY(180deg);
+}
+
+.obsidian-card {
+  background:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.22) 0%, transparent 45%),
+    linear-gradient(135deg, #1b283f 0%, #0f172a 100%);
+  background-size: 18px 18px, 18px 18px, 100% 100%, 100% 100%;
+}
+.emerald-card {
+  background:
+    radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.24) 0%, transparent 45%),
+    linear-gradient(135deg, #0d9488 0%, #0f766e 55%, #115e59 100%);
+}
+
+/* Glowing AI/Search Orb */
+.ai-orb {
+  background: conic-gradient(from 120deg, #60a5fa, #a78bfa, #34d399, #38bdf8, #60a5fa);
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.6);
+  animation: orbSpin 7s linear infinite;
+}
+@keyframes orbSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.modal-glass-backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+@keyframes tabFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tab-fade-in {
+  animation: tabFadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* All-Tab Glass Unification in Gov Warm Glass theme */
+html[data-ui-theme='glass'] .glass-workspace div.bg-white.border,
+html[data-ui-theme='glass'] .glass-workspace section.bg-white.border {
+  background-color: rgba(255, 255, 255, 0.74);
+  border-top-color: rgba(255, 255, 255, 0.88);
+  border-right-color: rgba(255, 255, 255, 0.88);
+  border-bottom-color: rgba(255, 255, 255, 0.88);
+  border-radius: 1.35rem;
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-ui-theme='glass'] .glass-workspace div.bg-white.border.border-slate-300 {
+  border-left-color: rgba(255, 255, 255, 0.88);
+}
+
+html[data-ui-theme='glass'] .glass-workspace div.bg-\[\#f8fafc\].border,
+html[data-ui-theme='glass'] .glass-workspace div.bg-slate-50.border,
+html[data-ui-theme='glass'] .glass-workspace div.bg-slate-100.border {
+  background-color: rgba(248, 250, 252, 0.66);
+  border-color: rgba(27, 54, 93, 0.11);
+  border-radius: 1rem;
+}
+
+/* Hero dark navy cards across tabs 4 & 7 */
+html[data-ui-theme='glass'] .glass-workspace div.bg-navy-900 {
+  background: linear-gradient(135deg, #1b365d 0%, #152b4b 58%, #0f766e 100%);
+  border-color: rgba(255, 255, 255, 0.24);
+  border-radius: 1.5rem;
+  box-shadow: 0 20px 40px -16px rgba(27, 54, 93, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+html[data-ui-theme='glass'] .glass-workspace div.bg-navy-800 {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+  border-radius: 1rem;
+}
+
+/* Frosted tinted alert/info/summary boxes */
+html[data-ui-theme='glass'] .glass-workspace div.bg-emerald-50.border {
+  background-color: rgba(236, 253, 245, 0.78);
+  border-radius: 1rem;
+  backdrop-filter: blur(10px);
+}
+html[data-ui-theme='glass'] .glass-workspace div.bg-blue-50.border,
+html[data-ui-theme='glass'] .glass-workspace div.bg-blue-50\/70.border {
+  background-color: rgba(239, 246, 255, 0.78);
+  border-radius: 1rem;
+  backdrop-filter: blur(10px);
+}
+html[data-ui-theme='glass'] .glass-workspace div.bg-amber-50.border {
+  background-color: rgba(255, 251, 235, 0.82);
+  border-radius: 1rem;
+  backdrop-filter: blur(10px);
+}
+html[data-ui-theme='glass'] .glass-workspace div.bg-rose-50.border {
+  background-color: rgba(255, 241, 242, 0.82);
+  border-radius: 1rem;
+  backdrop-filter: blur(10px);
+}
+
+/* Pill buttons, chips, and badges */
+html[data-ui-theme='glass'] .glass-workspace button.rounded,
+html[data-ui-theme='glass'] .glass-workspace label.rounded {
+  border-radius: 9999px;
+  transition: all 0.16s ease;
+}
+
+html[data-ui-theme='glass'] .glass-workspace button.sample-chip,
+html[data-ui-theme='glass'] .glass-workspace button.portal-card {
+  border-radius: 1rem;
+  background-color: rgba(255, 255, 255, 0.76);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-card);
+}
+html[data-ui-theme='glass'] .glass-workspace button.sample-chip:hover,
+html[data-ui-theme='glass'] .glass-workspace button.portal-card:hover {
+  background-color: rgba(255, 255, 255, 0.94);
+  transform: translateY(-1px);
+}
+
+html[data-ui-theme='glass'] .glass-workspace button.bg-navy-900,
+html[data-ui-theme='glass'] .glass-workspace button.bg-busan-600 {
+  box-shadow: 0 6px 16px -6px rgba(27, 54, 93, 0.4);
+}
+html[data-ui-theme='glass'] .glass-workspace button.bg-navy-900:hover:not(:disabled),
+html[data-ui-theme='glass'] .glass-workspace button.bg-busan-600:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+html[data-ui-theme='glass'] .glass-workspace button.bg-white,
+html[data-ui-theme='glass'] .glass-workspace label.bg-white,
+html[data-ui-theme='glass'] .glass-workspace button.bg-slate-50 {
+  background-color: rgba(255, 255, 255, 0.82);
+  border-color: rgba(203, 213, 225, 0.8);
+}
+
+html[data-ui-theme='glass'] .glass-workspace span.rounded {
+  border-radius: 9999px;
+}
+
+html[data-ui-theme='glass'] .glass-workspace select {
+  max-width: 100%;
+}
+
+html[data-ui-theme='glass'] .glass-workspace input:not([type='checkbox']):not([type='radio']).rounded,
+html[data-ui-theme='glass'] .glass-workspace select.rounded {
+  border-radius: 0.75rem;
+  background-color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(203, 213, 225, 0.85);
+}
+
+html[data-ui-theme='glass'] .glass-workspace textarea.rounded {
+  border-radius: 1rem;
+  background-color: rgba(255, 255, 255, 0.88);
+  border-color: rgba(203, 213, 225, 0.85);
+}
+
+html[data-ui-theme='glass'] .glass-workspace div.overflow-x-auto.border,
+html[data-ui-theme='glass'] .glass-workspace div.overflow-auto.border {
+  border-radius: 1rem;
+}
+
 /* Official grid table helper */
 .gov-table {
   width: 100%;
   border-collapse: collapse;
 }
 .gov-table th {
-  background-color: #e9eff6;
+  background-color: rgba(233, 239, 246, 0.85);
   color: #1b365d;
   font-weight: 700;
-  border: 1px solid #cbd5e1;
+  border: 1px solid rgba(203, 213, 225, 0.85);
   white-space: nowrap;
   word-break: keep-all;
 }
 .gov-table td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid rgba(203, 213, 225, 0.72);
   word-break: keep-all;
 }
 .gov-table tbody tr:nth-child(even) {
-  background-color: #f8fafc;
+  background-color: rgba(248, 250, 252, 0.62);
 }
 .gov-table tbody tr:hover {
-  background-color: #eef5fc;
+  background-color: rgba(224, 242, 254, 0.52);
 }
 
 /* Scrollbar */
@@ -119,14 +430,14 @@ html.text-scale-2xl .korean-prose {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: rgba(241, 245, 249, 0.75);
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.65);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #64748b;
 }
 
 @media print {
@@ -140,5 +451,15 @@ html.text-scale-2xl .korean-prose {
   }
   body {
     background: #ffffff !important;
+  }
+  .glass-shell,
+  .glass-card,
+  .glass-sub,
+  .glass-workspace .bg-white {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border-radius: 4px !important;
   }
 }

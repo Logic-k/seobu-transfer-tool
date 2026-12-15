@@ -1,5 +1,6 @@
 import { QA_EVIDENCE_CARDS } from '../data/qaKnowledgeBase';
 import { SavedQaSearchItem, TabId } from '../types/transfer';
+import { searchExtendedOfficialData } from './extendedKnowledgeSearch';
 import {
   AnswerStatus,
   detectPiiInQuery,
@@ -283,6 +284,7 @@ export function clearUnpinnedQaHistory(
 }
 
 export function rehydrateQaResult(item: SavedQaSearchItem): QaEvaluationResult {
+  const extendedHits = searchExtendedOfficialData(item.query);
   const matches: QaMatchItem[] = [];
   for (let i = 0; i < item.topCardIds.length; i++) {
     const card = CARD_BY_ID.get(item.topCardIds[i]);
@@ -301,6 +303,7 @@ export function rehydrateQaResult(item: SavedQaSearchItem): QaEvaluationResult {
       answerStatus: item.answerStatus,
       statusConfidence: item.statusConfidence,
       suggestedTab: item.suggestedTab !== 'none' ? item.suggestedTab : fallback.suggestedTab,
+      extendedHits,
       latencyMs: 0,
     };
   }
@@ -311,6 +314,7 @@ export function rehydrateQaResult(item: SavedQaSearchItem): QaEvaluationResult {
     statusConfidence: item.statusConfidence,
     suggestedTab: item.suggestedTab,
     matches,
+    extendedHits,
     latencyMs: 0,
   };
 }

@@ -126,7 +126,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
   return (
     <div className="space-y-4">
       {/* Sub-navigation bar */}
-      <div className="bg-white border border-slate-300 rounded p-1.5 flex flex-wrap gap-1.5 no-print">
+      <div className="glass-card rounded-2xl p-1.5 flex flex-wrap gap-1.5 no-print">
         {[
           { id: 'articles', label: '1. 인사관리(세부)기준 조문 검색' },
           { id: 'schools', label: '2. 직급별 인사 급지·구역표 (<별표1~8>)' },
@@ -167,7 +167,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
               aria-label="직급 필터"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+              className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white max-w-full min-w-0"
             >
               <option value="ALL">전체 직급 ({REGULATION_ARTICLES.length}건)</option>
               {['초등', '특수', '유치원', '유치원특수', '보건', '영양', '사서', '수석', '교감', '교장'].map(
@@ -192,8 +192,8 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             {filteredArticles.map((art) => (
               <div
                 key={art.id}
-                className={`bg-white border rounded p-4 space-y-2.5 ${
-                  art.is2027Amended ? 'border-amber-500 border-l-4' : 'border-slate-300'
+                className={`glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 min-w-0 ${
+                  art.is2027Amended ? 'border-l-4 border-l-amber-500' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -297,7 +297,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                   aria-label="별표 지원청 필터"
                   value={schoolOfficeFilter}
                   onChange={(e) => setSchoolOfficeFilter(e.target.value as EducationOffice | 'ALL')}
-                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white max-w-full min-w-0"
                 >
                   <option value="ALL">전체 5개 지원청</option>
                   {(['서부', '남부', '북부', '동래', '해운대'] as EducationOffice[]).map((o) => (
@@ -311,7 +311,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                     aria-label="영양 급지 군 필터"
                     value={nutritionGroupFilter}
                     onChange={(e) => setNutritionGroupFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+                    className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white max-w-full min-w-0"
                   >
                     <option value="ALL">전체 군 (1·2·3군)</option>
                     <option value="1군">1군 (유·초·특 310교)</option>
@@ -323,7 +323,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                   aria-label="별표 급지 필터"
                   value={schoolGradeFilter}
                   onChange={(e) => setSchoolGradeFilter(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+                  className="px-2.5 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white max-w-full min-w-0"
                 >
                   <option value="ALL">전체 급지</option>
                   {(['가', '나', '다', '라'] as const).map((g) => (

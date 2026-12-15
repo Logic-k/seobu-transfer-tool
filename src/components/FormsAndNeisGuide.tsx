@@ -30,7 +30,7 @@ export const FormsAndNeisGuide: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-300 rounded p-1.5 flex flex-wrap gap-1.5 no-print">
+      <div className="glass-card rounded-2xl p-1.5 flex flex-wrap gap-1.5 no-print">
         <button
           type="button"
           onClick={() => setSubTab('forms')}
@@ -87,7 +87,7 @@ export const FormsAndNeisGuide: React.FC = () => {
               aria-label="제출 방식 필터"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white"
+              className="px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-white max-w-full min-w-0"
             >
               <option value="ALL">전체 제출방식</option>
               <option value="사송(인편)">사송(인편)</option>
@@ -99,7 +99,7 @@ export const FormsAndNeisGuide: React.FC = () => {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-3">
             {filteredForms.map((f) => (
-              <div key={f.formNo} className="bg-white border border-slate-300 rounded p-4 space-y-2.5">
+              <div key={f.formNo} className="glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                   <div className="flex items-center gap-1.5">
                     <span className="px-2.5 py-0.5 rounded bg-navy-900 text-white text-xs font-bold">
@@ -136,7 +136,7 @@ export const FormsAndNeisGuide: React.FC = () => {
 
       {subTab === 'neis' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-4">
-          <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-3 min-w-0">
             <div className="border-b border-slate-200 pb-2">
               <h3 className="text-sm font-extrabold text-navy-900">
                 4세대 NEIS 교원전보시스템(교감) 처리 절차 (요령 p.34~41)

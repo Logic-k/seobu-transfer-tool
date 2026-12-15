@@ -14,12 +14,12 @@ export const ToastStack: React.FC<{
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`border px-3.5 py-2.5 rounded shadow-md flex items-start justify-between gap-3 text-[13px] ${
+          className={`border px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md flex items-start justify-between gap-3 text-[13px] ${
             t.type === 'error'
-              ? 'bg-rose-50 border-rose-400 text-rose-900'
+              ? 'bg-rose-50/95 border-rose-400 text-rose-900'
               : t.type === 'success'
-              ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
-              : 'bg-white border-navy-900 text-slate-800'
+              ? 'bg-emerald-50/95 border-emerald-500 text-emerald-950'
+              : 'bg-white/90 border-white text-slate-800'
           }`}
         >
           <div className="flex items-start gap-2 min-w-0">
@@ -83,14 +83,15 @@ export const ConfirmModal: React.FC<{
   if (!state) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
+    <div className="fixed inset-0 z-50 modal-glass-backdrop flex items-center justify-center p-4 no-print">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
-        className="bg-white border border-slate-400 rounded shadow-xl max-w-md w-full"
+        className="glass-shell rounded-3xl overflow-hidden shadow-2xl max-w-md w-full"
+        style={{ background: 'var(--glass-card-strong)' }}
       >
-        <div className="bg-navy-900 text-white px-4 py-2.5 flex items-center justify-between">
+        <div className="bg-navy-900 text-white px-5 py-3 flex items-center justify-between">
           <h3 id="confirm-modal-title" className="text-sm font-bold">
             {state.title}
           </h3>
@@ -106,11 +107,11 @@ export const ConfirmModal: React.FC<{
         <div className="p-4 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
           {state.message}
         </div>
-        <div className="px-4 py-3 bg-slate-100 border-t border-slate-300 flex justify-end gap-2">
+        <div className="px-4 py-3 bg-white/55 border-t border-slate-200/80 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded hover:bg-slate-50 text-slate-700"
+            className="px-3.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-full hover:bg-slate-50 text-slate-700"
           >
             취소
           </button>
@@ -120,7 +121,7 @@ export const ConfirmModal: React.FC<{
               state.onConfirm();
               onClose();
             }}
-            className="px-3 py-1.5 text-xs font-bold bg-rose-700 hover:bg-rose-800 text-white rounded"
+            className="px-4 py-1.5 text-xs font-bold bg-rose-700 hover:bg-rose-800 text-white rounded-full"
           >
             {state.confirmLabel ?? '확인'}
           </button>

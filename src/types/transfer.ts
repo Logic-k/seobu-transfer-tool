@@ -72,6 +72,8 @@ export interface SavedQaSearchItem {
 
 export type TextScale = 'normal' | 'large' | 'xlarge' | 'xxlarge';
 
+export type UiTheme = 'glass' | 'classic';
+
 export type LocalAiProvider = 'ollama' | 'openai_compatible';
 
 export interface LocalAiConfig {

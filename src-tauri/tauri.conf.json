@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SeobuTransferTool",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "identifier": "kr.go.pen.seobu.transfer",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -15,8 +15,8 @@
         "title": "2027학년도 부산 서부교육지원청 유·초등교원 전보업무 지원·검토 시스템",
         "width": 1380,
         "height": 880,
-        "minWidth": 1024,
-        "minHeight": 700,
+        "minWidth": 860,
+        "minHeight": 640,
         "center": true,
         "resizable": true
       }

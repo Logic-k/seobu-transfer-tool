@@ -39,9 +39,9 @@ export const ResourceHub: React.FC<ResourceHubProps> = ({ onNotify }) => {
   return (
     <div className="space-y-4">
       {/* Header Banner */}
-      <div className="bg-navy-900 text-white border border-navy-900 rounded p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="obsidian-card text-white border border-white/20 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-lg">
         <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 text-xs bg-navy-800 border border-navy-600 px-2.5 py-0.5 rounded font-bold text-blue-200">
+          <div className="inline-flex items-center gap-1.5 text-xs bg-white/15 border border-white/25 px-3 py-0.5 rounded-full font-bold text-blue-100">
             <FolderDown className="w-3.5 h-3.5" />
             부산광역시교육청 초·중등인사 자료실 (mi=31203&amp;bbsId=2596) 연계
           </div>
@@ -116,7 +116,7 @@ export const ResourceHub: React.FC<ResourceHubProps> = ({ onNotify }) => {
           {filtered.map((item) => (
             <div
               key={item.id}
-              className="bg-white border border-slate-300 rounded p-4 flex flex-col justify-between space-y-3"
+              className="glass-card glass-card-hover rounded-3xl p-4 flex flex-col justify-between space-y-3"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-1.5">
@@ -182,7 +182,7 @@ export const ResourceHub: React.FC<ResourceHubProps> = ({ onNotify }) => {
               key={p.name}
               type="button"
               onClick={() => void handleOpenExternal(p.url, p.name)}
-              className="text-left p-3 rounded border border-slate-300 hover:border-busan-600 hover:bg-blue-50/50 transition space-y-1 bg-white"
+              className="portal-card text-left p-3.5 rounded-2xl border border-slate-300 hover:border-teal-600 transition space-y-1 bg-white"
             >
               <div className="text-xs font-extrabold text-navy-900 flex items-center justify-between gap-1">
                 <span>{p.name}</span>

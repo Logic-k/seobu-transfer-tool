@@ -50,6 +50,7 @@ import {
   upsertQaSearchEntry,
 } from '../utils/qaSavedSearches';
 import { getLocalDateString } from '../utils/recordValidator';
+import { ExtendedEvidenceHit } from '../utils/extendedKnowledgeSearch';
 import { copyToClipboard, isTauriEnvironment, saveFileLocally } from '../utils/nativeBridge';
 
 interface InquiryAssistantProps {
@@ -66,6 +67,8 @@ const SAMPLE_QUESTIONS = [
   '방과후 업무 담당 교사 가산점이 2027학년도에도 인정되나요?',
   '영양교사 표창과 노부모 봉양 우대 점수는 초등과 다른가요?',
   '전보내신서 표지 색깔과 지원청 제출용 날인 기준을 알려주세요.',
+  '낙동초의 초등·보건·영양·사서 직급별 2027 급지는 어떻게 되나요?',
+  '서식 1-5 충원세부계획표 제출 방식과 본제출 마감일은 언제인가요?',
 ];
 
 const TAB_LABELS: Partial<Record<TabId, string>> = {
@@ -467,7 +470,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Status Strip */}
-      <div className="bg-white border border-slate-300 rounded p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <BookCheck className="w-5 h-5 text-navy-900" />
@@ -485,7 +488,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-600">
-            교사·교감·교장 문의 키워드를 입력하면 <strong>2027 공식 PDF 3종 근거 카드(30대 핵심기준)</strong>에서 해당 조항·쪽번호·즉시 답변·역질문 조건을 판별해 드립니다. (생성형 창작 없이 검증된 원문만 출력)
+            교사·교감·교장 문의 키워드를 입력하면 <strong>핵심 근거 카드 30종 + 내장 2027 조문·서식·일정·별표1~8 급지표</strong>를 교차 검색해 조항·쪽번호·즉시 답변·역질문 조건을 판별해 드립니다. (생성형 창작 없이 검증된 원문만 출력)
           </p>
         </div>
 
@@ -676,10 +679,10 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
       </div>
 
       {/* Query Input Card */}
-      <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-2.5" />
             <input
               type="text"
               aria-label="교원·교장 문의 키워드 입력"
@@ -691,7 +694,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                 }
               }}
               placeholder="예: 스쿨버스 업무 담당 교사 가산점이 부장교사랑 중복되나요? / 과원으로 갔는데 육아휴직 합산되나요?"
-              className="w-full pl-9 pr-3 py-2 text-[13px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-busan-600"
+              className="w-full pl-10 pr-4 py-2 text-[13px] bg-white/85 border border-slate-300/80 rounded-full focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -743,7 +746,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                 setQuery(q);
                 void runSearch(q);
               }}
-              className="px-2.5 py-1 text-xs font-semibold bg-slate-50 hover:bg-blue-50 border border-slate-300 hover:border-busan-500 text-slate-700 rounded text-left"
+              className="sample-chip px-3 py-1.5 text-xs font-semibold bg-slate-50 hover:bg-blue-50 border border-slate-300 hover:border-busan-500 text-slate-700 rounded text-left"
             >
               + {q}
             </button>
@@ -752,12 +755,12 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
       </div>
 
       {/* Saved Searches & Recent History Card */}
-      <div className="bg-white border border-slate-300 rounded overflow-hidden">
-        <div className="px-4 py-2.5 bg-[#f8fafc] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+      <div className="glass-card rounded-3xl overflow-hidden">
+        <div className="px-4 py-2.5 bg-white/45 border-b border-slate-300/60 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Bookmark className="w-4 h-4 text-navy-900 shrink-0" />
             <span className="text-xs font-extrabold text-navy-900">검색 저장함 · 최근 조회 기록</span>
-            <div className="inline-flex rounded border border-slate-300 bg-white overflow-hidden">
+            <div className="inline-flex flex-wrap rounded border border-slate-300 bg-white overflow-hidden max-w-full">
               <button
                 type="button"
                 onClick={() => {
@@ -866,7 +869,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                     key={item.id}
                     className="p-2.5 hover:bg-slate-50 flex flex-col gap-1.5 text-xs"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
                       <div className="flex items-start gap-2 min-w-0 flex-1">
                         <button
                           type="button"
@@ -1008,8 +1011,94 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
       </div>
 
       {/* Results Area */}
-      {result && (
-        <div className="space-y-3">
+      {result && (() => {
+        const extendedHits: ExtendedEvidenceHit[] = result.extendedHits ?? [];
+        const topCardScore = result.matches[0]?.score ?? 0;
+        const prioritizeExtended =
+          extendedHits.length > 0 && extendedHits[0].score > topCardScore;
+
+        const renderExtendedSection = () =>
+          extendedHits.length === 0 ? null : (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <h3 className="text-xs font-extrabold text-navy-900">
+                  내장 2027 공식 조문·서식·일정·학교급지 교차검색 결과 ({extendedHits.length}건 · 오프라인 PDF 데이터)
+                </h3>
+                <span className="text-[11px] text-slate-600">
+                  핵심 Q&amp;A 30종 외 세부 조문·서식·학교별 별표1~8 원문 연동
+                </span>
+              </div>
+              {extendedHits.map((hit, idx) => (
+                <div
+                  key={hit.id}
+                  className={`glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 ${
+                    prioritizeExtended && idx === 0
+                      ? 'border-l-4 border-l-teal-600'
+                      : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-navy-900 text-white text-xs font-bold tabular-nums">
+                        일치도 {Math.round(hit.score * 100)}%
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-400 text-emerald-900 text-xs font-bold">
+                        {hit.kindLabel}
+                      </span>
+                      <span className="text-[11px] font-mono bg-slate-100 border border-slate-300 px-2 py-0.5 rounded text-slate-800">
+                        {hit.pdfRef}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyReply(
+                            hit.title,
+                            hit.pdfRef,
+                            hit.summary,
+                            hit.details
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 rounded"
+                      >
+                        <ClipboardCopy className="w-3.5 h-3.5 text-navy-900" />
+                        근거 문안 복사
+                      </button>
+                      {TAB_LABELS[hit.relatedTab] && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab(hit.relatedTab)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-blue-50 border border-blue-300 hover:bg-blue-100 text-busan-700 rounded"
+                        >
+                          {TAB_LABELS[hit.relatedTab]}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <h4 className="text-sm font-extrabold text-navy-900">{hit.title}</h4>
+                  <div className="bg-blue-50/70 border border-blue-200 rounded p-3 text-[13px] font-bold text-slate-900 korean-prose whitespace-pre-line">
+                    {hit.summary}
+                  </div>
+                  <ul className="space-y-1">
+                    {hit.details.map((dt, dIdx) => (
+                      <li
+                        key={dIdx}
+                        className="text-xs text-slate-800 korean-prose flex items-start gap-1.5"
+                      >
+                        <span className="text-busan-700 font-bold">▪</span>
+                        <span className="whitespace-pre-line">{dt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          );
+
+        return (
+        <div className="space-y-4">
           {/* Verdict Banner */}
           <div
             className={`border rounded p-4 flex flex-wrap items-center justify-between gap-3 ${
@@ -1039,7 +1128,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               </div>
               <div className="text-xs opacity-85 flex flex-wrap gap-3 tabular-nums">
                 <span>
-                  판별 방식: <strong>{result.mode === 'jev' ? `TypeSafe Jev (${result.modelName ?? 'jev'})` : '오프라인 로컬 매칭'}</strong>
+                  판별 방식: <strong>{result.mode === 'jev' ? `TypeSafe Jev (${result.modelName ?? 'jev'})` : '오프라인 로컬 통합검색'}</strong>
                 </span>
                 <span>확신도: <strong>{Math.round(result.statusConfidence * 100)}%</strong></span>
                 <span>응답시간: <strong>{result.latencyMs}ms</strong></span>
@@ -1079,13 +1168,15 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             </div>
           </div>
 
+          {prioritizeExtended && renderExtendedSection()}
+
           {/* Evidence Cards */}
           <div className="space-y-3">
             {result.matches.map(({ card, score }, idx) => (
               <div
                 key={card.id}
-                className={`bg-white border rounded p-4 space-y-2.5 ${
-                  idx === 0 ? 'border-navy-800 border-l-4' : 'border-slate-300'
+                className={`glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 ${
+                  !prioritizeExtended && idx === 0 ? 'border-l-4 border-l-navy-900' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -1150,8 +1241,11 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               </div>
             ))}
           </div>
+
+          {!prioritizeExtended && renderExtendedSection()}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

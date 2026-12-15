@@ -307,7 +307,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
   return (
     <div className="space-y-4">
       {/* Sub-tabs */}
-      <div className="bg-white border border-slate-300 rounded p-1.5 flex flex-wrap items-center justify-between gap-2 no-print">
+      <div className="glass-card rounded-2xl p-1.5 flex flex-wrap items-center justify-between gap-2 no-print">
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -365,10 +365,10 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
             }}
             onDragLeave={() => setIsDraggingOver(false)}
             onDrop={handleDropExcel}
-            className={`border rounded p-4 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+            className={`border rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
               isDraggingOver
-                ? 'bg-blue-50 border-busan-600 border-dashed'
-                : 'bg-white border-slate-300'
+                ? 'bg-teal-50/90 border-teal-600 border-dashed shadow-md'
+                : 'glass-card'
             }`}
           >
             <div>
@@ -410,7 +410,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
           </div>
 
           <div className="bg-white border border-slate-300 rounded overflow-hidden">
-            <div className="px-3 py-2 bg-[#f8fafc] border-b border-slate-300 flex items-center justify-between">
+            <div className="px-3 py-2 bg-[#f8fafc] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-navy-900">
                 비식별 대상자 명부 ({rosterRows.length}명) — 수치 수정 시 즉시 재검증
               </span>
@@ -912,7 +912,7 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
       {/* TAB 3 */}
       {tab === 'envelope' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="bg-white border border-slate-300 rounded p-4 space-y-2.5">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-2.5 min-w-0">
             <h3 className="text-sm font-extrabold text-navy-900 border-b border-slate-200 pb-2">
               사송 봉투·날인·출력 형식 육안 검토 체크리스트 (요령 p.4~7)
             </h3>
@@ -946,14 +946,14 @@ export const DocumentAuditor: React.FC<DocumentAuditorProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <div className="bg-white border border-slate-300 rounded p-4 space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
               <h3 className="text-sm font-extrabold text-navy-900">보완요청서 자동 생성 &amp; 현황판 연동</h3>
               <select
                 aria-label="현황판 반영 대상 학교"
                 value={targetSchoolId}
                 onChange={(e) => setTargetSchoolId(e.target.value)}
-                className="text-xs font-bold border border-slate-300 rounded px-2.5 py-1 bg-white"
+                className="text-xs font-bold border border-slate-300 rounded px-2.5 py-1 bg-white max-w-full sm:max-w-[240px] min-w-0"
               >
                 {officeSchools.map((s) => (
                   <option key={s.id} value={s.id}>

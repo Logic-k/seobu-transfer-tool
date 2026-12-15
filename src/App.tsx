@@ -18,6 +18,7 @@ import {
   TabId,
   TextScale,
   ToastMessage,
+  UiTheme,
   UserMode,
 } from './types/transfer';
 import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
@@ -26,6 +27,7 @@ import { getLocalDateString, sanitizeReviewRecords } from './utils/recordValidat
 
 const STORAGE_KEY = 'seobu_transfer_review_records_v2';
 const SCALE_STORAGE_KEY = 'seobu_text_scale_v1';
+const THEME_STORAGE_KEY = 'seobu_ui_theme_v1';
 
 function createSampleRecordsForOffice(office: EducationOffice): Record<string, SchoolReviewRecord> {
   const map: Record<string, SchoolReviewRecord> = {};
@@ -91,6 +93,15 @@ export function App() {
     }
   });
 
+  const [uiTheme, setUiTheme] = useState<UiTheme>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'classic' ? 'classic' : 'glass';
+    } catch {
+      return 'glass';
+    }
+  });
+  const [focusedSchoolId, setFocusedSchoolId] = useState<string | null>(null);
+
   const [localAiConfig, setLocalAiConfig] = useState<LocalAiConfig>(loadLocalAiConfig);
   const [jevConfig, setJevConfig] = useState<JevConfig>(loadJevConfig);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -109,6 +120,15 @@ export function App() {
       // ignore
     }
   }, [textScale]);
+
+  useEffect(() => {
+    document.documentElement.dataset.uiTheme = uiTheme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, uiTheme);
+    } catch {
+      // ignore
+    }
+  }, [uiTheme]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -269,6 +289,14 @@ export function App() {
         onOfficeChange={setSelectedOffice}
         textScale={textScale}
         onChangeTextScale={setTextScale}
+        uiTheme={uiTheme}
+        onToggleUiTheme={() =>
+          setUiTheme((prev) => (prev === 'glass' ? 'classic' : 'glass'))
+        }
+        onSelectSchool={(schoolId) => {
+          setFocusedSchoolId(schoolId);
+          setActiveTab('dashboard');
+        }}
         localAiConfig={localAiConfig}
         onToggleLocalAi={() => {
           if (!localAiConfig.enabled) {
@@ -289,6 +317,7 @@ export function App() {
             office={selectedOffice}
             userMode={userMode}
             records={reviewRecords}
+            externalSelectedSchoolId={focusedSchoolId}
             onUpdateRecord={handleUpdateRecord}
             onBulkResetOffice={handleBulkResetOffice}
             onLoadSampleOffice={handleLoadSampleForOffice}

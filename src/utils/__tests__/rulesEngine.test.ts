@@ -640,3 +640,39 @@ describe('2번탭 교원·교장 문의 검색 저장함·조회이력 검증', 
     expect(imported.items[0].memo).toBe('노란색 확인');
   });
 });
+
+import { searchExtendedOfficialData } from '../extendedKnowledgeSearch';
+
+describe('1단계: 내장 2027 조문·서식·일정·별표1~8 통합 교차검색 검증', () => {
+  it('학교명(낙동초) 질의 시 별표1~8 직급별 급지표를 즉시 조합하고 out_of_pdf를 해소한다', () => {
+    const res = rankQaCardsLocally('낙동초의 초등·보건·영양·사서 직급별 급지는?');
+    expect(res.answerStatus).toBe('clear_rule');
+    expect(res.suggestedTab).toBe('regulations');
+    const schoolHit = res.extendedHits?.find((h) => h.kind === 'school_grade');
+    expect(schoolHit).toBeDefined();
+    expect(schoolHit?.summary).toContain('초등(별표3): 가급지');
+    expect(schoolHit?.summary).toContain('보건(별표5): 라');
+    expect(schoolHit?.summary).toContain('영양(별표6·1군): 다');
+    expect(schoolHit?.summary).toContain('사서(별표7): 라');
+  });
+
+  it('서식 1-5 질의 시 충원세부계획표 서식 작성요령(A3·사송)을 우선 반환한다', () => {
+    const hits = searchExtendedOfficialData('서식 1-5 충원세부계획표 A3 제출 기준');
+    const formHit = hits.find((h) => h.id === 'ext-form-서식 1-4 · 1-5');
+    expect(formHit).toBeDefined();
+    expect(formHit?.kind).toBe('form');
+    expect(formHit?.relatedTab).toBe('forms');
+  });
+
+  it('전보유예·특례 제청 마감일 질의 시 2027 추진일정 카드를 반환한다', () => {
+    const hits = searchExtendedOfficialData('전보유예 제청 마감일 언제인가요');
+    expect(hits.some((h) => h.kind === 'schedule' && h.id === 'ext-sch-sch-3')).toBe(true);
+  });
+
+  it('조문 원문(다행복·IB학교 비정기) 질의 시 세부기준 제8조 공식 조문을 반환한다', () => {
+    const hits = searchExtendedOfficialData('다행복학교 IB인증학교 지정 첫해 비정기 전출');
+    const regHit = hits.find((h) => h.kind === 'regulation' && h.id === 'ext-reg-detail-art8');
+    expect(regHit).toBeDefined();
+    expect(regHit?.pdfRef).toContain('제8조');
+  });
+});

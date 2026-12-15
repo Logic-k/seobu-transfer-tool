@@ -97,7 +97,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Header & Security Notice */}
-      <div className="bg-white border border-slate-300 rounded p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Bot className="w-5 h-5 text-navy-900" />
@@ -137,7 +137,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
       </div>
 
       {/* Connection Settings */}
-      <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
+      <div className="glass-card rounded-3xl p-4 sm:p-5 space-y-3">
         <h3 className="text-sm font-bold text-navy-900 border-b border-slate-200 pb-2">
           1. 로컬 AI 서버 연결 설정
         </h3>
@@ -210,7 +210,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
 
       {/* Query Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 bg-white border border-slate-300 rounded p-4 space-y-3">
+        <div className="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
             <h3 className="text-sm font-bold text-navy-900">2. 질의 및 문안 입력 (비식별)</h3>
             <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-busan-700 cursor-pointer">
@@ -229,7 +229,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
                 key={p.title}
                 type="button"
                 onClick={() => setPrompt(p.prompt)}
-                className="px-2.5 py-1 text-xs font-semibold border border-slate-300 bg-slate-50 hover:bg-busan-50 hover:border-busan-500 rounded text-slate-700"
+                className="sample-chip px-2.5 py-1 text-xs font-semibold border border-slate-300 bg-slate-50 hover:bg-busan-50 hover:border-busan-500 rounded text-slate-700"
               >
                 + {p.title}
               </button>
@@ -266,7 +266,7 @@ export const LocalAiPanel: React.FC<LocalAiPanelProps> = ({
           )}
         </div>
 
-        <div className="lg:col-span-6 bg-white border border-slate-300 rounded p-4 flex flex-col justify-between space-y-3">
+        <div className="lg:col-span-6 glass-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
           <div className="space-y-2 flex-1 flex flex-col">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h3 className="text-sm font-bold text-navy-900">3. 로컬 AI 응답 결과</h3>

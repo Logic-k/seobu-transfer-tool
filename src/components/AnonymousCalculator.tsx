@@ -352,7 +352,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
 
   return (
     <div className="space-y-4">
-      <div className="bg-white border border-slate-300 rounded p-1.5 flex flex-wrap gap-1.5 no-print">
+      <div className="glass-card rounded-2xl p-1.5 flex flex-wrap gap-1.5 no-print">
         <button
           type="button"
           onClick={() => setTab('score')}
@@ -394,7 +394,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
       {/* TAB 1 */}
       {tab === 'score' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          <div className="xl:col-span-7 space-y-4">
+          <div className="xl:col-span-7 space-y-4 min-w-0">
             <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                 <h3 className="text-sm font-extrabold text-navy-900">
@@ -606,7 +606,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
               </div>
             </div>
 
-            <div className="bg-white border border-slate-300 rounded p-4 space-y-3 overflow-hidden">
+            <div className="bg-white border border-slate-300 rounded p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                 <h3 className="text-sm font-extrabold text-navy-900">
                   3. 가산점 항목 입력 및 중복·상한 검증 ({bonusItems.length}건)
@@ -623,7 +623,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
               </div>
 
               <div className="space-y-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
                   <select
                     aria-label="가산점 항목 선택"
                     value={newPresetKey}
@@ -644,7 +644,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                     <Plus className="w-3.5 h-3.5" /> 가산점 추가
                   </button>
                 </div>
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 min-w-0">
                   <select
                     aria-label="전보우대 항목 선택"
                     value={newPrefId}
@@ -736,9 +736,9 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
           </div>
 
           {/* Right Result Panel */}
-          <div className="xl:col-span-5 space-y-4">
-            <div className="bg-navy-900 text-white border border-navy-900 rounded p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-navy-700 pb-2">
+          <div className="xl:col-span-5 space-y-4 min-w-0">
+            <div className="bg-navy-900 text-white border border-white/20 rounded-3xl p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between border-b border-white/20 pb-2">
                 <span className="text-xs text-blue-200 font-bold">
                   {anonCode} ({role} · {scope}) 사정점 산출 결과
                 </span>
@@ -757,17 +757,17 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
               <div className="text-3xl font-extrabold tracking-tight tabular-nums">
                 {totalTransferPoint.toFixed(3)} <span className="text-base font-medium text-blue-200">점</span>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded min-w-0">
                   <div className="text-slate-300">급지점 ({gradeResult.appliedGrade})</div>
                   <div className="text-base font-bold mt-0.5 tabular-nums">{gradeResult.score}</div>
                 </div>
-                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded">
+                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded min-w-0">
                   <div className="text-slate-300">내신순위점</div>
                   <div className="text-base font-bold mt-0.5 tabular-nums">{rankPointInfo.score}</div>
                 </div>
-                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded">
-                  <div className="text-slate-300 flex items-center justify-between gap-1">
+                <div className="bg-navy-800 border border-navy-700 p-2.5 rounded min-w-0">
+                  <div className="text-slate-300 flex flex-wrap items-center justify-between gap-1">
                     <span>가산점 합계</span>
                     {bonusCheck.issues.some((i) => i.severity === 'error') && (
                       <span className="px-1.5 py-0.5 text-[10px] rounded bg-rose-700 text-white font-bold">
@@ -775,7 +775,7 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                       </span>
                     )}
                   </div>
-                  <div className="text-base font-bold mt-0.5 tabular-nums flex items-center gap-1.5">
+                  <div className="text-base font-bold mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
                     <span>{bonusCheck.totalScore}</span>
                     {bonusCheck.issues.length > 0 && (
                       <span className="text-[11px] font-medium text-amber-300">
