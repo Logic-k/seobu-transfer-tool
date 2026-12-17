@@ -76,6 +76,8 @@ const TAB_LABELS: Partial<Record<TabId, string>> = {
   regulations: '법령·기준·급지 조회',
   auditor: '서류 오류 자동검토기',
   forms: '서식·NEIS·일정 안내',
+  assistantGuide: '실무사 업무가이드',
+  lawVault: '법령·규약·내 자료실',
 };
 
 export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
@@ -1022,7 +1024,7 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             <div className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h3 className="text-xs font-extrabold text-navy-900">
-                  내장 2027 공식 조문·서식·일정·학교급지 교차검색 결과 ({extendedHits.length}건 · 오프라인 PDF 데이터)
+                  내장 2027 조문·서식·별표1~8·법령·실무사서류 교차검색 결과 ({extendedHits.length}건 · 오프라인 통합DB)
                 </h3>
                 <span className="text-[11px] text-slate-600">
                   핵심 Q&amp;A 30종 외 세부 조문·서식·학교별 별표1~8 원문 연동

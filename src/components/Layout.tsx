@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   FolderDown,
+  GraduationCap,
   LayoutDashboard,
   LayoutGrid,
   Minus,
@@ -14,6 +15,7 @@ import {
   PanelLeftOpen,
   Plus,
   Printer,
+  Scale,
   ShieldCheck,
   Sparkles,
   Type,
@@ -54,6 +56,7 @@ const NAV_ITEMS: {
   label: string;
   sub: string;
   icon: React.ComponentType<{ className?: string }>;
+  isAssistantPriority?: boolean;
 }[] = [
   { id: 'dashboard', label: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완관리', icon: LayoutDashboard },
   { id: 'qaAssistant', label: '교원·교장 문의 근거응대', sub: 'PDF 통합검색·저장함', icon: BookCheck },
@@ -62,6 +65,8 @@ const NAV_ITEMS: {
   { id: 'auditor', label: '서류 오류 자동검토기', sub: '명부·가산점·충원계획표', icon: FileCheck2 },
   { id: 'forms', label: '서식·NEIS·일정 안내', sub: '서식1~8-6·매뉴얼', icon: ClipboardCheck },
   { id: 'resources', label: '교육청 공개자료 허브', sub: '원클릭 다운로드·링크', icon: FolderDown },
+  { id: 'assistantGuide', label: '실무사 업무가이드', sub: '개념·서류해부·할일·응대', icon: GraduationCap, isAssistantPriority: true },
+  { id: 'lawVault', label: '법령·규약·내 자료실', sub: '법령·서부청·개인노트북', icon: Scale, isAssistantPriority: true },
   { id: 'localAi', label: '로컬 AI 보조 (선택)', sub: '127.0.0.1 전용', icon: Bot },
 ];
 
@@ -76,9 +81,10 @@ const SCALE_STEPS: { value: TextScale; label: string; pct: string }[] = [
 
 const SEARCH_PROMPTS = [
   '부민초 2027 급지조정 확인...',
+  '실무사 전보서류·초빙·계약제 개념 보기...',
+  '교육공무원법·서부청 유초등인사자료실...',
   '보직교사 + 학폭 가산점 중복 여부...',
   '서식 1-5 충원세부계획표 A3 출력...',
-  '낙동초 직급별 급지표 조회...',
 ];
 
 export const Layout: React.FC<LayoutProps> = ({
@@ -105,9 +111,16 @@ export const Layout: React.FC<LayoutProps> = ({
   const isGlass = uiTheme === 'glass';
   const scaleIdx = Math.max(0, SCALE_STEPS.findIndex((s) => s.value === textScale));
   const currentScaleInfo = SCALE_STEPS[scaleIdx] ?? SCALE_STEPS[0];
-  const visibleNavItems = localAiConfig.enabled
+  const baseNavItems = localAiConfig.enabled
     ? NAV_ITEMS
     : NAV_ITEMS.filter((item) => item.id !== 'localAi');
+  const visibleNavItems =
+    userMode === 'assistant'
+      ? [
+          ...baseNavItems.filter((item) => item.isAssistantPriority),
+          ...baseNavItems.filter((item) => !item.isAssistantPriority),
+        ]
+      : baseNavItems;
 
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
@@ -349,6 +362,19 @@ export const Layout: React.FC<LayoutProps> = ({
                     <span className="break-keep leading-snug">
                       {index + 1}. {item.label}
                     </span>
+                    {item.isAssistantPriority && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                          userMode === 'assistant'
+                            ? 'bg-teal-600 text-white'
+                            : isGlass
+                            ? 'bg-teal-100 text-teal-800'
+                            : 'bg-teal-900/70 text-teal-200'
+                        }`}
+                      >
+                        실무사
+                      </span>
+                    )}
                     {isAiTab && (
                       <span
                         className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${

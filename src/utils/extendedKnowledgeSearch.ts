@@ -9,9 +9,11 @@ import {
 import { REGULATION_ARTICLES } from '../data/regulations';
 import { FORM_GUIDES, TRANSFER_SCHEDULE_2027 } from '../data/scheduleAndForms';
 import { CLOSED_SCHOOL_2027, ELEMENTARY_SCHOOLS, OFFICE_LABELS } from '../data/schools';
+import { HR_DOCUMENT_ANATOMIES } from '../data/assistantWorkbook';
+import { OFFICIAL_LAWS_AND_RULES } from '../data/lawAndPortalVault';
 import { TabId } from '../types/transfer';
 
-export type ExtendedHitKind = 'regulation' | 'form' | 'schedule' | 'school_grade';
+export type ExtendedHitKind = 'regulation' | 'form' | 'schedule' | 'school_grade' | 'law' | 'workbook';
 
 export interface ExtendedEvidenceHit {
   id: string;
@@ -46,6 +48,18 @@ const SYNONYMS: Record<string, string[]> = {
   폐교: ['폐교', '모동'],
   다행복: ['다행복'],
   ib: ['ib', 'ib인증'],
+  기간제: ['계약제', '기간제', '기간제교사', '강사'],
+  계약제: ['계약제', '기간제', '임용'],
+  휴직: ['휴직', '복직', '육아휴직', '질병휴직'],
+  복직: ['복직', '휴직', '합산'],
+  고충: ['보통고충심사', '고충심사', '교육활동보호'],
+  무시험검정: ['무시험검정', '결격사유', '마약류'],
+  초빙: ['초빙', '초빙교사'],
+  호봉: ['호봉', '공무원보수규정', '획정'],
+  복무: ['국가공무원복무규정', '연가', '병가', '특별휴가'],
+  사립유치원: ['사립유치원', '인사사무처리요령'],
+  교권: ['교원지위법', '교육활동보호', '특별전보'],
+  인사매뉴얼: ['인사실무', '매뉴얼'],
 };
 
 const STOP_SCHOOL_TOKENS = new Set([
@@ -383,6 +397,59 @@ export function searchExtendedOfficialData(query: string): ExtendedEvidenceHit[]
         ],
         score: hasSchoolIntent ? 0.96 : 0.92,
         relatedTab: 'regulations',
+      });
+    }
+  }
+
+  // 5. 상위 법령·부산 자치법규·인사실무 기준 (OFFICIAL_LAWS_AND_RULES)
+  for (const law of OFFICIAL_LAWS_AND_RULES) {
+    const titleLower = `${law.title} ${law.shortRef} ${law.category}`.toLowerCase();
+    const bodyLower = `${law.summary} ${law.keyProvisions.join(' ')} ${law.relatedRoles.join(' ')}`.toLowerCase();
+    let pts = 0;
+    for (const tk of q.tokens) {
+      if (titleLower.includes(tk)) pts += 1.9;
+      if (bodyLower.includes(tk)) pts += 0.95;
+    }
+    const score = calcTextProb(pts, 4.0);
+    if (score >= 0.34) {
+      hits.push({
+        id: `ext-law-${law.id}`,
+        kind: 'law',
+        kindLabel: `법령·규약 (${law.category})`,
+        title: law.title,
+        pdfRef: law.shortRef,
+        summary: law.summary,
+        details: law.keyProvisions,
+        score,
+        relatedTab: 'lawVault',
+      });
+    }
+  }
+
+  // 6. 실무사 인사 서류 해부 가이드 (HR_DOCUMENT_ANATOMIES)
+  for (const doc of HR_DOCUMENT_ANATOMIES) {
+    const titleLower = `${doc.docCode} ${doc.title} ${doc.category}`.toLowerCase();
+    const bodyLower = `${doc.submitter} ${doc.submitMethod} ${doc.checks.join(' ')} ${doc.commonMistakes.join(' ')}`.toLowerCase();
+    let pts = 0;
+    for (const tk of q.tokens) {
+      if (titleLower.includes(tk)) pts += 1.75;
+      if (bodyLower.includes(tk)) pts += 0.9;
+    }
+    const score = calcTextProb(pts, 4.2);
+    if (score >= 0.35) {
+      hits.push({
+        id: `ext-wb-${doc.id}`,
+        kind: 'workbook',
+        kindLabel: '실무사 인사서류 해부',
+        title: `[${doc.docCode}] ${doc.title}`,
+        pdfRef: doc.pdfRef,
+        summary: `시기: ${doc.timing} · 제출: ${doc.submitMethod}`,
+        details: [
+          ...doc.checks.slice(0, 3),
+          ...doc.commonMistakes.slice(0, 2).map((m) => `주의: ${m}`),
+        ],
+        score,
+        relatedTab: 'assistantGuide',
       });
     }
   }

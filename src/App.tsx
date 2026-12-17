@@ -8,6 +8,8 @@ import { FormsAndNeisGuide } from './components/FormsAndNeisGuide';
 import { ResourceHub } from './components/ResourceHub';
 import { LocalAiPanel } from './components/LocalAiPanel';
 import { InquiryAssistant } from './components/InquiryAssistant';
+import { AssistantWorkbook } from './components/AssistantWorkbook';
+import { LawAndPersonalVault } from './components/LawAndPersonalVault';
 import { ConfirmDialogState, ConfirmModal, ToastStack } from './components/ToastBar';
 import { ELEMENTARY_SCHOOLS } from './data/schools';
 import {
@@ -284,7 +286,15 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         userMode={userMode}
-        onUserModeChange={setUserMode}
+        onUserModeChange={(nextMode) => {
+          setUserMode(nextMode);
+          if (nextMode === 'assistant') {
+            notify(
+              'info',
+              '실무사 보조 모드로 전환했습니다 — 상단의 [실무사 업무가이드]·[법령·규약·내 자료실]을 바로 이용하세요.'
+            );
+          }
+        }}
         selectedOffice={selectedOffice}
         onOfficeChange={setSelectedOffice}
         textScale={textScale}
@@ -347,6 +357,14 @@ export function App() {
         )}
         {activeTab === 'forms' && <FormsAndNeisGuide />}
         {activeTab === 'resources' && <ResourceHub onNotify={notify} />}
+        {activeTab === 'assistantGuide' && (
+          <AssistantWorkbook
+            office={selectedOffice}
+            onNavigateTab={setActiveTab}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'lawVault' && <LawAndPersonalVault onNotify={notify} />}
         {activeTab === 'localAi' && (
           <LocalAiPanel
             config={localAiConfig}

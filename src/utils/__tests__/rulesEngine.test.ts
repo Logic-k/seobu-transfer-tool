@@ -676,3 +676,144 @@ describe('1단계: 내장 2027 조문·서식·일정·별표1~8 통합 교차�
     expect(regHit?.pdfRef).toContain('제8조');
   });
 });
+
+import {
+  ASSISTANT_CHECKLIST,
+  ASSISTANT_FLOW_STEPS,
+  ASSISTANT_GLOSSARY,
+  ASSISTANT_RESPONSE_TEMPLATES,
+  HR_DOCUMENT_ANATOMIES,
+} from '../../data/assistantWorkbook';
+import {
+  OFFICIAL_BOARDS,
+  OFFICIAL_LAWS_AND_RULES,
+  SEOBU_AND_PEN_QUICK_LINKS,
+  STATIC_PORTAL_SNAPSHOT,
+} from '../../data/lawAndPortalVault';
+import {
+  createAssistantExportPayload,
+  parseAssistantImportJson,
+  sanitizeAssistantWorkbookState,
+} from '../assistantStorage';
+import {
+  createVaultExportPayload,
+  parseVaultImportJson,
+  sanitizeLawVaultState,
+} from '../lawVaultStorage';
+
+describe('실무사 업무가이드 & 법령·규약·내 자료실 검증', () => {
+  it('실무사 워크북에 용어·6단계 체크리스트·핵심서식·초빙/승진/계약제/휴복직 해부가 모두 포함된다', () => {
+    expect(ASSISTANT_GLOSSARY.length).toBeGreaterThanOrEqual(15);
+    const stages = new Set(ASSISTANT_CHECKLIST.map((c) => c.stage));
+    expect(stages.size).toBe(6);
+
+    const docCodes = HR_DOCUMENT_ANATOMIES.map((d) => d.docCode);
+    expect(docCodes).toContain('서식 1');
+    expect(docCodes).toContain('서식 1-4 · 1-5');
+    expect(docCodes).toContain('서식 8');
+    expect(HR_DOCUMENT_ANATOMIES.some((d) => d.category === '초빙·시도간교류')).toBe(true);
+    expect(HR_DOCUMENT_ANATOMIES.some((d) => d.category === '계약제·휴복직·복무')).toBe(true);
+    expect(ASSISTANT_RESPONSE_TEMPLATES.some((t) => t.boundary === '장학사 확인후 안내')).toBe(
+      true
+    );
+  });
+
+  it('실무사 워크북 상태 정제(sanitizeAssistantWorkbookState)가 유효 항목만 보존한다', () => {
+    const cleaned = sanitizeAssistantWorkbookState({
+      checkedIds: ['chk-10-1', 'chk-10-1', '', 123],
+      customTasks: [
+        { id: 'c1', stage: '1단계', title: '초본 확인', memo: '완료대기', done: true },
+        { title: '   ' },
+      ],
+      notes: { 'chk-10-1': '확인함', invalid: 99 },
+    });
+    expect(cleaned.checkedIds).toEqual(['chk-10-1']);
+    expect(cleaned.customTasks).toHaveLength(1);
+    expect(cleaned.customTasks[0].title).toBe('초본 확인');
+    expect(cleaned.notes['chk-10-1']).toBe('확인함');
+    expect(cleaned.notes.invalid).toBeUndefined();
+  });
+
+  it('부산·서부교육청 7개 공식 게시판과 상위 법령 URL이 모두 안전한 https:// 주소로 구성된다', () => {
+    expect(OFFICIAL_BOARDS).toHaveLength(7);
+    for (const b of OFFICIAL_BOARDS) {
+      expect(b.listUrl.startsWith('https://')).toBe(true);
+      expect(b.detailBaseUrl.startsWith('https://')).toBe(true);
+      expect(Array.isArray(STATIC_PORTAL_SNAPSHOT[b.id])).toBe(true);
+    }
+    expect(OFFICIAL_LAWS_AND_RULES.length).toBeGreaterThanOrEqual(16);
+    expect(HR_DOCUMENT_ANATOMIES.length).toBeGreaterThanOrEqual(18);
+    expect(ASSISTANT_FLOW_STEPS).toHaveLength(5);
+    for (const law of OFFICIAL_LAWS_AND_RULES) {
+      expect(law.officialUrl.startsWith('https://')).toBe(true);
+    }
+    expect(SEOBU_AND_PEN_QUICK_LINKS.every((q) => q.url.startsWith('https://'))).toBe(true);
+  });
+
+  it('실무사 워크북 JSON 백업 내보내기/가져오기 및 2번 탭 법령·실무사서류 교차검색이 동작한다', () => {
+    const wbState = sanitizeAssistantWorkbookState({
+      checkedIds: ['chk-10-1'],
+      customTasks: [
+        { id: 'c1', stage: '1단계', title: '청간 초본 확인', memo: '형광펜 체크', done: false },
+      ],
+      notes: { 'chk-10-1': '확인 완료' },
+    });
+    const wbPayload = createAssistantExportPayload(wbState);
+    const parsedWb = parseAssistantImportJson(wbPayload);
+    expect(parsedWb.valid).toBe(true);
+    if (parsedWb.valid) {
+      expect(parsedWb.state.customTasks).toHaveLength(1);
+      expect(parsedWb.state.notes['chk-10-1']).toBe('확인 완료');
+    }
+    expect(parseAssistantImportJson('{"foo":1}').valid).toBe(false);
+
+    const lawHits = searchExtendedOfficialData('교육공무원법 휴직 복직 기간제교원');
+    expect(lawHits.some((h) => h.kind === 'law' && h.relatedTab === 'lawVault')).toBe(true);
+
+    const wbHits = searchExtendedOfficialData('보통고충심사청구 교육활동보호 사립유치원 인사서류');
+    expect(wbHits.some((h) => h.kind === 'workbook' && h.relatedTab === 'assistantGuide')).toBe(
+      true
+    );
+  });
+
+  it('내 법령·규약 자료실 백업 JSON 내보내기/가져오기 및 URL 검증이 정확히 동작한다', () => {
+    const state = sanitizeLawVaultState({
+      pinnedIds: ['law-edu-public-act', 'law-edu-public-act'],
+      memos: { 'law-edu-public-act': '제44조 휴직 확인', emptyMemo: '   ' },
+      customEntries: [
+        {
+          id: 'pv-1',
+          category: '웹링크',
+          title: '안전 링크',
+          refOrUrl: 'https://home.pen.go.kr/seobu/main.do',
+          content: '서부청 메인',
+          tags: ['서부청', '서부청'],
+          pinned: true,
+        },
+        {
+          id: 'pv-2',
+          category: '웹링크',
+          title: '위험 스킴 제거',
+          refOrUrl: 'javascript:alert(1)',
+          content: '차단 테스트',
+        },
+      ],
+    });
+
+    expect(state.pinnedIds).toEqual(['law-edu-public-act']);
+    expect(state.memos.emptyMemo).toBeUndefined();
+    expect(state.customEntries[0].tags).toEqual(['서부청']);
+    expect(state.customEntries[1].refOrUrl).toBe('');
+
+    const payload = createVaultExportPayload(state);
+    const reimported = parseVaultImportJson(payload);
+    expect(reimported.valid).toBe(true);
+    if (reimported.valid) {
+      expect(reimported.state.customEntries).toHaveLength(2);
+      expect(reimported.state.memos['law-edu-public-act']).toBe('제44조 휴직 확인');
+    }
+
+    expect(parseVaultImportJson('{broken json').valid).toBe(false);
+    expect(parseVaultImportJson('{"hello":"world"}').valid).toBe(false);
+  });
+});

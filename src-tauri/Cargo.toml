@@ -1,6 +1,6 @@
 [package]
 name = "seobu-transfer-tool"
-version = "1.0.4"
+version = "1.0.5"
 description = "2027학년도 부산 서부교육지원청 유·초등교원 전보업무 지원·검토 시스템"
 authors = ["Seobu Education Office Assistant"]
 edition = "2021"
@@ -20,6 +20,7 @@ tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [profile.release]
 panic = "abort"

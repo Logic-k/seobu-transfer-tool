@@ -22,14 +22,16 @@ interface PaletteItem {
 }
 
 const TAB_ROUTES: { id: TabId; title: string; sub: string }[] = [
-  { id: 'dashboard', title: '1. 장학사 서류검토 현황판', sub: '관내 학교 접수·보완 관리 대시보드' },
-  { id: 'qaAssistant', title: '2. 교원·교장 문의 근거응대', sub: '2027 공식 PDF 통합검색 · 검색 저장함' },
-  { id: 'regulations', title: '3. 법령·기준·급지 조회', sub: '별표1~9 · 신구대비 · 가산점 중복표' },
-  { id: 'calculator', title: '4. 무기명 전보 시뮬레이터', sub: '사정점 · 최초정기전보 · 청간자격 판정' },
-  { id: 'auditor', title: '5. 서류 오류 자동검토기', sub: '엑셀/CSV 일괄검증 · 충원계획표 산식' },
-  { id: 'forms', title: '6. 서식·NEIS·일정 안내', sub: '서식 1~8-6 작성요령 · 전보 추진일정' },
-  { id: 'resources', title: '7. 교육청 공개자료 허브', sub: '부산시교육청 원클릭 다운로드·링크' },
-  { id: 'localAi', title: '8. 로컬 AI 보조 (127.0.0.1)', sub: 'PC 로컬 LLM 연결 설정' },
+  { id: 'assistantGuide', title: '실무사 업무가이드', sub: '초보 실무사 개념·월별 할 일·서류 해부·전화응대' },
+  { id: 'lawVault', title: '법령·규약·내 자료실', sub: '교육법령·부산자치법규·서부청 게시판 실시간 조회·개인노트' },
+  { id: 'dashboard', title: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완 관리 대시보드' },
+  { id: 'qaAssistant', title: '교원·교장 문의 근거응대', sub: '2027 공식 PDF 통합검색 · 검색 저장함' },
+  { id: 'regulations', title: '법령·기준·급지 조회', sub: '별표1~9 · 신구대비 · 가산점 중복표' },
+  { id: 'calculator', title: '무기명 전보 시뮬레이터', sub: '사정점 · 최초정기전보 · 청간자격 판정' },
+  { id: 'auditor', title: '서류 오류 자동검토기', sub: '엑셀/CSV 일괄검증 · 충원계획표 산식' },
+  { id: 'forms', title: '서식·NEIS·일정 안내', sub: '서식 1~8-6 작성요령 · 전보 추진일정' },
+  { id: 'resources', title: '교육청 공개자료 허브', sub: '부산시교육청 원클릭 다운로드·링크' },
+  { id: 'localAi', title: '로컬 AI 보조 (127.0.0.1)', sub: 'PC 로컬 LLM 연결 설정' },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({

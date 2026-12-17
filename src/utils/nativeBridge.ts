@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import type { LiveBoardNotice, OfficialBoardId } from '../types/transfer';
 
 export function isTauriEnvironment(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -20,6 +21,39 @@ export async function openExternalUrl(url: string): Promise<void> {
     }
   }
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export async function openPersonalUrl(url: string): Promise<void> {
+  if (isTauriEnvironment()) {
+    try {
+      await invoke('open_personal_url', { url });
+      return;
+    } catch (err) {
+      if (err instanceof Error || typeof err === 'string') {
+        // Fallback to window.open for http/https if opener fails, reject unsafe schemes
+        const trimmed = url.trim();
+        if (!/^https?:\/\//i.test(trimmed)) {
+          throw new Error(typeof err === 'string' ? err : err.message);
+        }
+      }
+    }
+  }
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) {
+    throw new Error('http:// 또는 https:// 주소만 열 수 있습니다.');
+  }
+  window.open(trimmed, '_blank', 'noopener,noreferrer');
+}
+
+export async function fetchPenBoardNotices(
+  boardId: OfficialBoardId
+): Promise<LiveBoardNotice[]> {
+  if (!isTauriEnvironment()) {
+    throw new Error(
+      '실시간 게시판 조회는 데스크톱 앱(.exe)에서만 지원됩니다. [브라우저에서 열기] 버튼을 이용해 주세요.'
+    );
+  }
+  return invoke<LiveBoardNotice[]>('fetch_pen_board_notices', { boardId });
 }
 
 export async function saveFileLocally(

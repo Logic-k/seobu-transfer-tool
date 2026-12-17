@@ -27,6 +27,12 @@ fn validate_external_url(url: &str) -> Result<String, String> {
         || host.ends_with(".pen.go.kr")
         || host == "law.go.kr"
         || host.ends_with(".law.go.kr")
+        || host == "edurecruit.go.kr"
+        || host.ends_with(".edurecruit.go.kr")
+        || host == "neis.go.kr"
+        || host.ends_with(".neis.go.kr")
+        || host == "moe.go.kr"
+        || host.ends_with(".moe.go.kr")
         || host == "github.com"
         || host.ends_with(".github.com");
 
@@ -146,6 +152,267 @@ fn open_external_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener()
         .open_url(safe, None::<&str>)
         .map_err(|e| format!("브라우저 열기 실패: {e}"))
+}
+
+fn validate_personal_http_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+        || !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+    {
+        return Err("http:// 또는 https:// 형식의 올바른 웹 주소만 열 수 있습니다.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[tauri::command]
+fn open_personal_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    let safe = validate_personal_http_url(&url)?;
+    app.opener()
+        .open_url(safe, None::<&str>)
+        .map_err(|e| format!("개인 링크 열기 실패: {e}"))
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct LiveBoardNotice {
+    #[serde(rename = "boardId")]
+    board_id: String,
+    #[serde(rename = "nttSn")]
+    ntt_sn: String,
+    title: String,
+    date: String,
+    url: String,
+    #[serde(rename = "isNotice")]
+    is_notice: bool,
+}
+
+fn resolve_official_board(board_id: &str) -> Option<(&'static str, &'static str)> {
+    match board_id {
+        "seobu_elem_hr" => Some((
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttList.do?mi=9883&bbsId=3653",
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttInfo.do?mi=9883&bbsId=3653&nttSn=",
+        )),
+        "seobu_notice" => Some((
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttList.do?mi=9479&bbsId=3602",
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttInfo.do?mi=9479&bbsId=3602&nttSn=",
+        )),
+        "seobu_elem_edu" => Some((
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttList.do?mi=9884&bbsId=3654",
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttInfo.do?mi=9884&bbsId=3654&nttSn=",
+        )),
+        "seobu_recruit" => Some((
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttList.do?mi=15979&bbsId=4754",
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttInfo.do?mi=15979&bbsId=4754&nttSn=",
+        )),
+        "pen_dep10_hr" => Some((
+            "https://www.pen.go.kr/dep10/na/ntt/selectNttList.do?mi=31203&bbsId=2596",
+            "https://www.pen.go.kr/dep10/na/ntt/selectNttInfo.do?mi=31203&bbsId=2596&nttSn=",
+        )),
+        "pen_dep10_edu" => Some((
+            "https://www.pen.go.kr/dep10/na/ntt/selectNttList.do?mi=31202&bbsId=2588",
+            "https://www.pen.go.kr/dep10/na/ntt/selectNttInfo.do?mi=31202&bbsId=2588&nttSn=",
+        )),
+        "pen_recruit_temp" => Some((
+            "https://www.pen.go.kr/main/na/ntt/selectNttList.do?mi=30367&bbsId=2364",
+            "https://www.pen.go.kr/main/na/ntt/selectNttInfo.do?mi=30367&bbsId=2364&nttSn=",
+        )),
+        _ => None,
+    }
+}
+
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    let decoded = out
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&#x27;", "'");
+    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn extract_attr_digits(fragment: &str, attr: &str) -> Option<String> {
+    let idx = fragment.find(attr)?;
+    let rest = &fragment[idx + attr.len()..];
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        Some(digits)
+    }
+}
+
+fn extract_date_yyyy_mm_dd(text: &str) -> String {
+    let bytes = text.as_bytes();
+    if bytes.len() < 10 {
+        return String::new();
+    }
+    for i in 0..=bytes.len() - 10 {
+        let slice = &bytes[i..i + 10];
+        if slice[0] == b'2'
+            && slice[1] == b'0'
+            && slice[2].is_ascii_digit()
+            && slice[3].is_ascii_digit()
+            && (slice[4] == b'.' || slice[4] == b'-')
+            && slice[5].is_ascii_digit()
+            && slice[6].is_ascii_digit()
+            && (slice[7] == b'.' || slice[7] == b'-')
+            && slice[8].is_ascii_digit()
+            && slice[9].is_ascii_digit()
+        {
+            if let Ok(s) = std::str::from_utf8(slice) {
+                return s.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+fn clean_board_title(raw: &str) -> String {
+    let mut title = strip_html_tags(raw);
+    loop {
+        let trimmed = title.trim_end();
+        if let Some(stripped) = trimmed.strip_suffix("새글") {
+            title = stripped.trim_end().to_string();
+        } else {
+            break;
+        }
+    }
+    title
+}
+
+fn parse_pen_board_html(board_id: &str, detail_base: &str, html: &str) -> Vec<LiveBoardNotice> {
+    let mut results = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut page_cursor = html;
+
+    while let Some(tb_start) = page_cursor.find("<tbody") {
+        let after_tb = &page_cursor[tb_start..];
+        let tb_end = after_tb.find("</tbody>").unwrap_or(after_tb.len());
+        let body = &after_tb[..tb_end];
+        page_cursor = if tb_end < after_tb.len() {
+            &after_tb[tb_end + 8..]
+        } else {
+            ""
+        };
+
+        let mut cursor = body;
+        while let Some(tr_start) = cursor.find("<tr") {
+            let after_start = &cursor[tr_start..];
+            let tr_end = after_start.find("</tr>").unwrap_or(after_start.len());
+            let row = &after_start[..tr_end];
+            cursor = if tr_end < after_start.len() {
+                &after_start[tr_end + 5..]
+            } else {
+                ""
+            };
+
+            if row.contains("비밀글") {
+                continue;
+            }
+
+            let ntt_sn = extract_attr_digits(row, "data-id=\"")
+                .or_else(|| extract_attr_digits(row, "nttSn="));
+            let Some(sn) = ntt_sn else {
+                continue;
+            };
+
+            let anchor_slice = if let Some(btn_pos) = row.find("nttInfoBtn") {
+                let open_a = row[..btn_pos].rfind("<a").unwrap_or(0);
+                &row[open_a..]
+            } else if let Some(open_a) = row.find("<a") {
+                &row[open_a..]
+            } else {
+                continue;
+            };
+
+            let Some(tag_close) = anchor_slice.find('>') else {
+                continue;
+            };
+            let after_tag = &anchor_slice[tag_close + 1..];
+            let Some(close_a) = after_tag.find("</a>") else {
+                continue;
+            };
+            let title = clean_board_title(&after_tag[..close_a]);
+            if title.is_empty() {
+                continue;
+            }
+
+            let is_notice = row.contains("sttus_blue") || row.contains(">공지<");
+            let date = extract_date_yyyy_mm_dd(row);
+            if !seen.insert(sn.clone()) {
+                continue;
+            }
+
+            results.push(LiveBoardNotice {
+                board_id: board_id.to_string(),
+                ntt_sn: sn.clone(),
+                title,
+                date,
+                url: format!("{detail_base}{sn}"),
+                is_notice,
+            });
+
+            if results.len() >= 20 {
+                return results;
+            }
+        }
+    }
+
+    results
+}
+
+fn ensure_tls_provider() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}
+
+#[tauri::command]
+async fn fetch_pen_board_notices(board_id: String) -> Result<Vec<LiveBoardNotice>, String> {
+    ensure_tls_provider();
+    let (list_url, detail_base) = resolve_official_board(board_id.trim())
+        .ok_or_else(|| format!("지원하지 않는 공식 게시판 ID입니다: {board_id}"))?;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| format!("HTTP 클라이언트 오류: {e}"))?;
+
+    let resp = client
+        .get(list_url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SeobuTransferTool/1.0",
+        )
+        .send()
+        .await
+        .map_err(|e| format!("교육청 홈페이지 접속 실패 (네트워크·방화벽 확인): {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("교육청 게시판 응답 오류: HTTP {}", resp.status()));
+    }
+
+    let html = resp
+        .text()
+        .await
+        .map_err(|e| format!("게시판 본문 수신 실패: {e}"))?;
+
+    Ok(parse_pen_board_html(board_id.trim(), detail_base, &html))
 }
 
 #[tauri::command]
@@ -378,6 +645,7 @@ async fn typesafe_jev_decide(
     api_key: String,
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    ensure_tls_provider();
     let url = validate_jev_url(&endpoint)?;
     let key = api_key.trim();
     if key.is_empty() {
@@ -443,12 +711,15 @@ fn detect_local_jev_key() -> Result<Option<String>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    ensure_tls_provider();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             open_external_url,
+            open_personal_url,
+            fetch_pen_board_notices,
             save_to_downloads,
             open_downloads_folder,
             local_ai_list_models,
@@ -458,4 +729,101 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_allowed_official_and_personal_urls() {
+        assert!(validate_external_url("https://home.pen.go.kr/seobu/main.do").is_ok());
+        assert!(validate_external_url("https://edurecruit.go.kr").is_ok());
+        assert!(validate_external_url("https://www.law.go.kr/법령/교육공무원법").is_ok());
+        assert!(validate_external_url("https://evil.example.com").is_err());
+
+        assert!(validate_personal_http_url("https://example.org/doc").is_ok());
+        assert!(validate_personal_http_url("javascript:alert(1)").is_err());
+        assert!(validate_personal_http_url("file:///C:/secret.txt").is_err());
+    }
+
+    #[test]
+    fn parses_seobu_and_pen_board_rows() {
+        let html = r#"
+        <table><tbody>
+          <tr>
+            <td class="mPre"><strong class="sttus_blue">공지</strong></td>
+            <td class="ta_l"><a href="javascript:" data-id="1048368" class="nttInfoBtn">
+              2027.3.1.자 초등교사 &amp; 전보관련 기초 자료
+            </a></td>
+            <td>유초등교육지원과</td>
+            <td>2026.12.09</td>
+          </tr>
+          <tr>
+            <td>11</td>
+            <td class="ta_l"><a href="javascript:" data-id="1048368" class="nttInfoBtn">중복 행</a></td>
+            <td>유초등교육지원과</td>
+            <td>2026.12.09</td>
+          </tr>
+          <tr>
+            <td>10</td>
+            <td class="ta_l"><a href="javascript:" data-id="1046789" class="nttInfoBtn">2027.3.1.자 초등교사 전보특례 요건 공고</a></td>
+            <td>유초등교육지원과</td>
+            <td>2026.11.25</td>
+          </tr>
+        </tbody></table>
+        "#;
+
+        let items = parse_pen_board_html(
+            "seobu_elem_hr",
+            "https://home.pen.go.kr/seobu/na/ntt/selectNttInfo.do?mi=9883&bbsId=3653&nttSn=",
+            html,
+        );
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].ntt_sn, "1048368");
+        assert_eq!(items[0].title, "2027.3.1.자 초등교사 & 전보관련 기초 자료");
+        assert_eq!(items[0].date, "2026.12.09");
+        assert!(items[0].is_notice);
+        assert_eq!(items[1].ntt_sn, "1046789");
+        assert!(!items[1].is_notice);
+
+        // Multi-tbody, private post skipping, and trailing "새글" cleanup
+        let multi_html = r#"
+        <table><tbody><tr><th>검색</th></tr></tbody></table>
+        <table><tbody>
+          <tr>
+            <td>1</td>
+            <td><em class="hid">비밀글</em><a href="javascript:" data-id="99999" class="nttInfoBtn">비공개글</a></td>
+            <td>2026.12.17</td>
+          </tr>
+          <tr>
+            <td>2</td>
+            <td><a href="javascript:" data-id="1186789" class="nttInfoBtn">2027학년도 초등 기간제교사 채용 공고 &nbsp;새글</a></td>
+            <td>2026.12.17</td>
+          </tr>
+        </tbody></table>
+        "#;
+        let recruit_items = parse_pen_board_html(
+            "pen_recruit_temp",
+            "https://www.pen.go.kr/main/na/ntt/selectNttInfo.do?mi=30367&bbsId=2364&nttSn=",
+            multi_html,
+        );
+        assert_eq!(recruit_items.len(), 1);
+        assert_eq!(recruit_items[0].ntt_sn, "1186789");
+        assert_eq!(recruit_items[0].title, "2027학년도 초등 기간제교사 채용 공고");
+    }
+
+    #[test]
+    #[ignore]
+    fn live_fetch_seobu_and_pen_boards() {
+        for board_id in ["seobu_elem_hr", "pen_dep10_hr", "pen_recruit_temp"] {
+            let rows = tauri::async_runtime::block_on(fetch_pen_board_notices(board_id.to_string()))
+                .unwrap_or_else(|e| panic!("failed fetching {board_id}: {e}"));
+            println!("LIVE {board_id}: {} rows", rows.len());
+            for r in rows.iter().take(3) {
+                println!("  [{}] {} | {}", r.date, r.ntt_sn, r.title);
+            }
+            assert!(rows.len() >= 3, "{board_id} returned too few rows: {}", rows.len());
+        }
+    }
 }

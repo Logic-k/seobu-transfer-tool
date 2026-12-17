@@ -25,6 +25,8 @@ export type TransferScope = '관내' | '청간';
 export type UserMode = 'assistant' | 'supervisor';
 
 export type TabId =
+  | 'assistantGuide'
+  | 'lawVault'
   | 'dashboard'
   | 'qaAssistant'
   | 'regulations'
@@ -322,4 +324,131 @@ export interface ResourceLinkItem {
   fileKeyUrl?: string;
   fileSize?: string;
   description: string;
+}
+
+export interface AssistantGlossaryItem {
+  id: string;
+  term: string;
+  category: '기본개념' | '사정·점수' | '서류·절차' | '인사전반';
+  oneLine: string;
+  detail: string;
+  example: string;
+  pdfRef: string;
+  relatedTab?: TabId;
+}
+
+export interface AssistantChecklistItem {
+  id: string;
+  stage:
+    | '1단계(10월): 기준·청간'
+    | '2단계(11월): 기초·유예·초빙'
+    | '3단계(12월 중순): 1차 접수·사송·근평'
+    | '4단계(12월 말): 수정·최종마감'
+    | '5단계(1월): NEIS 대사·인사위·시행'
+    | '6단계(2~3월): 발령·계약제·휴복직';
+  monthLabel: string;
+  title: string;
+  description: string;
+  forms?: string;
+  tip: string;
+  isCritical?: boolean;
+}
+
+export interface CustomAssistantTask {
+  id: string;
+  stage: string;
+  title: string;
+  memo: string;
+  done: boolean;
+  createdAt: string;
+}
+
+export interface AssistantWorkbookState {
+  checkedIds: string[];
+  customTasks: CustomAssistantTask[];
+  notes: Record<string, string>;
+}
+
+export interface HrDocumentAnatomy {
+  id: string;
+  category:
+    | '정기전보 핵심서식'
+    | '유예·특례·청간'
+    | '초빙·시도간교류'
+    | '승진·근평·상담'
+    | '계약제·휴복직·복무';
+  docCode: string;
+  title: string;
+  submitter: string;
+  timing: string;
+  submitMethod: string;
+  storagePlace: string;
+  checks: string[];
+  commonMistakes: string[];
+  pdfRef: string;
+  relatedTab?: TabId;
+}
+
+export interface ResponseTemplate {
+  id: string;
+  category: '서류제출' | '가산점·사정' | '특례·유예' | '일반인사';
+  situation: string;
+  boundary: '실무사 즉시안내' | '장학사 확인후 안내';
+  script: string;
+  notes: string;
+}
+
+export type OfficialBoardId =
+  | 'seobu_elem_hr'
+  | 'seobu_notice'
+  | 'seobu_elem_edu'
+  | 'seobu_recruit'
+  | 'pen_dep10_hr'
+  | 'pen_dep10_edu'
+  | 'pen_recruit_temp';
+
+export interface LiveBoardNotice {
+  boardId: string;
+  nttSn: string;
+  title: string;
+  date: string;
+  url: string;
+  isNotice: boolean;
+}
+
+export interface OfficialBoardMeta {
+  id: OfficialBoardId;
+  org: '서부교육지원청' | '부산광역시교육청';
+  name: string;
+  desc: string;
+  listUrl: string;
+  detailBaseUrl: string;
+}
+
+export interface LawStatuteItem {
+  id: string;
+  category: '국가법령' | '부산자치법규' | '교육청기준';
+  title: string;
+  shortRef: string;
+  summary: string;
+  keyProvisions: string[];
+  officialUrl: string;
+  relatedRoles: string[];
+}
+
+export interface PersonalVaultEntry {
+  id: string;
+  category: '법령·규약' | '업무메모' | '웹링크' | '로컬문서경로';
+  title: string;
+  refOrUrl: string;
+  content: string;
+  tags: string[];
+  pinned: boolean;
+  updatedAt: string;
+}
+
+export interface LawVaultStorageState {
+  pinnedIds: string[];
+  memos: Record<string, string>;
+  customEntries: PersonalVaultEntry[];
 }
