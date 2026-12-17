@@ -176,7 +176,7 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Subtle Ambient Shapes for Gov Warm Glass Refraction */}
       {isGlass && (
         <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10 no-print" aria-hidden="true">
-          <svg className="w-full h-full opacity-55" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+          <svg className="w-full h-full opacity-25" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
             <defs>
               <linearGradient id="govAmbientWarm" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#94785c" stopOpacity="0.24" />
@@ -199,7 +199,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <aside
         className={`${
           sidebarOpen ? 'flex' : 'hidden'
-        } w-full lg:w-[clamp(216px,16rem,264px)] flex-col shrink-0 transition-all ${
+        } w-full lg:w-[clamp(236px,17rem,280px)] flex-col shrink-0 transition-all ${
           isGlass
             ? 'glass-shell rounded-3xl overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]'
             : 'bg-navy-900 text-white border-r border-navy-800'

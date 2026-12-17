@@ -13,7 +13,10 @@ import {
   Download,
   FileSearch,
   GraduationCap,
+  LayoutList,
   ListChecks,
+  NotebookPen,
+  PanelLeft,
   Pencil,
   PhoneCall,
   Plus,
@@ -32,9 +35,11 @@ import {
 } from '../data/assistantWorkbook';
 import { OFFICE_LABELS } from '../data/schools';
 import {
+  AssistantGlossaryItem,
   AssistantWorkbookState,
   CustomAssistantTask,
   EducationOffice,
+  HrDocumentAnatomy,
   TabId,
 } from '../types/transfer';
 import {
@@ -53,6 +58,7 @@ interface AssistantWorkbookProps {
 }
 
 type WorkbookSection = 'glossary' | 'checklist' | 'documents' | 'scripts';
+type ReaderLayoutMode = 'split' | 'list';
 
 const STAGES = [
   '1단계(10월): 기준·청간',
@@ -69,21 +75,31 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
   onNotify,
 }) => {
   const [section, setSection] = useState<WorkbookSection>('glossary');
+  const [readerMode, setReaderMode] = useState<ReaderLayoutMode>('split');
   const [query, setQuery] = useState('');
   const [glossaryCat, setGlossaryCat] = useState<string>('ALL');
   const [docCat, setDocCat] = useState<string>('ALL');
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [scriptFilter, setScriptFilter] = useState<string>('ALL');
 
+  const [selectedGlossaryId, setSelectedGlossaryId] = useState<string>(
+    ASSISTANT_GLOSSARY[0]?.id ?? ''
+  );
+  const [selectedDocId, setSelectedDocId] = useState<string>(
+    HR_DOCUMENT_ANATOMIES[0]?.id ?? ''
+  );
+
   const [workbookState, setWorkbookState] = useState<AssistantWorkbookState>(
     loadAssistantWorkbookState
   );
 
-  // Add custom task inputs
+  // Add/edit custom task inputs
   const [newTaskStage, setNewTaskStage] = useState<string>(STAGES[2]);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskMemo, setNewTaskMemo] = useState('');
-  const [showFlowBanner, setShowFlowBanner] = useState(true);
+  const [showFlowBanner, setShowFlowBanner] = useState(false);
+  const [showAddTaskForm, setShowAddTaskForm] = useState(false);
+  const [openMemoIds, setOpenMemoIds] = useState<Record<string, boolean>>({});
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editTaskStage, setEditTaskStage] = useState<string>(STAGES[2]);
   const [editTaskTitle, setEditTaskTitle] = useState('');
@@ -173,6 +189,20 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
       );
     });
   }, [scriptFilter, q]);
+
+  // Keep active selection aligned with filter results
+  const activeGlossary: AssistantGlossaryItem | undefined = useMemo(() => {
+    if (filteredGlossary.length === 0) return undefined;
+    return (
+      filteredGlossary.find((g) => g.id === selectedGlossaryId) ??
+      filteredGlossary[0]
+    );
+  }, [filteredGlossary, selectedGlossaryId]);
+
+  const activeDoc: HrDocumentAnatomy | undefined = useMemo(() => {
+    if (filteredDocs.length === 0) return undefined;
+    return filteredDocs.find((d) => d.id === selectedDocId) ?? filteredDocs[0];
+  }, [filteredDocs, selectedDocId]);
 
   const toggleBuiltInCheck = (id: string) => {
     setWorkbookState((prev) => {
@@ -310,66 +340,163 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
     );
   };
 
+  const renderGlossaryReader = (item: AssistantGlossaryItem) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-navy-900 text-white">
+            {item.category}
+          </span>
+          <span className="text-xs font-semibold text-slate-600">{item.pdfRef}</span>
+        </div>
+        {item.relatedTab && (
+          <button
+            type="button"
+            onClick={() => onNavigateTab(item.relatedTab!)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-xs font-extrabold text-navy-900"
+          >
+            관련 도구 바로 열기 <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      <h3 className="text-lg font-extrabold text-navy-900 break-keep">{item.term}</h3>
+
+      <div className="text-sm font-bold text-teal-950 bg-teal-50 border-l-4 border-l-teal-600 border border-teal-200 rounded-r-2xl px-4 py-3 leading-relaxed break-keep">
+        한 줄 핵심: {item.oneLine}
+      </div>
+
+      <p className="reader-prose">{item.detail}</p>
+
+      <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-sm text-amber-950 leading-relaxed break-keep">
+        <strong className="font-extrabold">실무 예시:</strong> {item.example}
+      </div>
+    </div>
+  );
+
+  const renderDocReader = (doc: HrDocumentAnatomy) => (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-navy-900 text-white">
+            {doc.docCode}
+          </span>
+          <span className="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-300">
+            {doc.category}
+          </span>
+        </div>
+        <span className="text-xs font-semibold text-slate-600">{doc.pdfRef}</span>
+      </div>
+
+      <h3 className="text-lg font-extrabold text-navy-900 break-keep">{doc.title}</h3>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+        <div className="break-keep">
+          <span className="font-bold text-slate-600">제출 주체:</span>{' '}
+          <span className="font-extrabold text-slate-900">{doc.submitter}</span>
+        </div>
+        <div className="break-keep">
+          <span className="font-bold text-slate-600">시기·기한:</span>{' '}
+          <span className="font-extrabold text-rose-700">{doc.timing}</span>
+        </div>
+        <div className="break-keep">
+          <span className="font-bold text-slate-600">제출 방법:</span>{' '}
+          <span className="font-extrabold text-teal-900">{doc.submitMethod}</span>
+        </div>
+        <div className="break-keep">
+          <span className="font-bold text-slate-600">보관/제출처:</span>{' '}
+          <span className="font-extrabold text-slate-900">{doc.storagePlace}</span>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+          <ClipboardCheck className="w-4 h-4 text-emerald-700" /> 실무사 필수 확인 포인트
+        </div>
+        <ul className="space-y-2 reader-prose list-disc pl-5">
+          {doc.checks.map((c, idx) => (
+            <li key={idx}>{c}</li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 space-y-1.5">
+        <div className="text-xs font-extrabold text-rose-900">
+          자주 발생하는 반려·오류 사례
+        </div>
+        <ul className="space-y-1 text-sm text-rose-950 leading-relaxed list-disc pl-5 break-keep">
+          {doc.commonMistakes.map((m, idx) => (
+            <li key={idx}>{m}</li>
+          ))}
+        </ul>
+      </div>
+
+      {doc.relatedTab && (
+        <div className="pt-2 border-t border-slate-200 flex justify-end">
+          <button
+            type="button"
+            onClick={() => onNavigateTab(doc.relatedTab!)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-navy-900 text-white hover:bg-navy-800 text-xs font-extrabold"
+          >
+            검토/작성 도구 바로가기 <ArrowUpRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-4">
-      {/* Hero Banner */}
-      <div className="obsidian-card text-white border border-white/20 rounded-3xl p-5 shadow-lg space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="inline-flex flex-wrap items-center gap-1.5 text-xs bg-white/15 border border-white/25 px-3 py-0.5 rounded-full font-bold text-amber-200">
+      {/* Slim Hero Banner */}
+      <div className="obsidian-card text-white border border-white/20 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="inline-flex flex-wrap items-center gap-1.5 text-xs bg-white/15 border border-white/25 px-2.5 py-0.5 rounded-full font-bold text-amber-200">
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-              <span>초등교원 인사 행정실무사 전용 올인원 워크북 · {OFFICE_LABELS[office]}</span>
+              <span>초등교원 인사 행정실무사 워크북 · {OFFICE_LABELS[office]}</span>
             </div>
             <h2 className="text-lg font-extrabold break-keep">
-              처음 맡는 초등교원 인사·전보 업무 — 개념부터 서류·할 일·전화응대까지 한눈에
+              실무사 업무가이드 — 개념·할 일·서류해부·전화응대
             </h2>
-            <p className="text-xs text-blue-100 leading-relaxed break-keep">
-              2027학년도 전보서류작성요령·인사관리(세부)기준은 물론 초빙·시도간교류·승진(근평)·계약제교원·전문상담·휴복직 서류까지
-              실무사 눈높이로 해부했습니다. 체크한 항목과 개인 할 일·메모는 자동저장됩니다.
+            <p className="text-xs text-blue-100 break-keep">
+              전보·초빙·시도간교류·승진·계약제·휴복직 핵심 기준을 큰 글씨 읽기 화면으로 정리했습니다. (체크·메모 자동저장)
             </p>
           </div>
 
-          <div className="bg-white/10 border border-white/20 rounded-2xl p-3.5 min-w-[210px] shrink-0 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-blue-100">
-              <span>실무 체크리스트 진행률</span>
-              <span className="text-amber-300 font-extrabold">
-                {completedCount} / {totalChecklistCount} ({progressPct}%)
+          <div className="bg-white/10 border border-white/20 rounded-2xl px-3.5 py-2.5 min-w-[230px] shrink-0 space-y-2">
+            <div className="flex items-center justify-between gap-3 text-xs font-bold text-blue-100">
+              <span>실무 체크 진행률</span>
+              <span className="text-amber-300 font-extrabold tabular-nums">
+                {completedCount}/{totalChecklistCount} ({progressPct}%)
               </span>
             </div>
-            <div className="h-2.5 bg-black/30 rounded-full overflow-hidden">
+            <div className="h-2 bg-black/30 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => onNavigateTab('lawVault')}
-                className="text-[11px] font-bold bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1 rounded-lg text-white inline-flex items-center gap-1"
+                className="text-xs font-bold bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1 rounded-lg text-white inline-flex items-center gap-1"
               >
-                법령·서부청 자료실 <ArrowUpRight className="w-3 h-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateTab('qaAssistant')}
-                className="text-[11px] font-bold bg-amber-400 hover:bg-amber-300 text-navy-900 px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
-              >
-                문의 근거응대 <ArrowUpRight className="w-3 h-3" />
+                법령·자료실 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => void handleExportWorkbook()}
-                className="text-[11px] font-bold bg-white/90 hover:bg-white text-navy-900 px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
+                className="text-xs font-bold bg-white/95 hover:bg-white text-navy-900 px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
               >
-                <Download className="w-3 h-3" /> 백업
+                <Download className="w-3.5 h-3.5" /> 백업
               </button>
               <button
                 type="button"
                 onClick={() => importInputRef.current?.click()}
-                className="text-[11px] font-bold bg-white/15 hover:bg-white/25 border border-white/25 text-white px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
+                className="text-xs font-bold bg-white/15 hover:bg-white/25 border border-white/25 text-white px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
               >
-                <Upload className="w-3 h-3" /> 복원
+                <Upload className="w-3.5 h-3.5" /> 복원
               </button>
               <input
                 ref={importInputRef}
@@ -383,14 +510,14 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
         </div>
 
         {/* Sub-tab Switcher & Search */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-white/15">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/15">
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { id: 'glossary', label: `① 개념·용어 사전 (${ASSISTANT_GLOSSARY.length})`, icon: BookOpenCheck },
-                { id: 'checklist', label: `② 월별 할 일·체크 (${totalChecklistCount})`, icon: ListChecks },
-                { id: 'documents', label: `③ 인사 서류 해부 (${HR_DOCUMENT_ANATOMIES.length})`, icon: FileSearch },
-                { id: 'scripts', label: `④ 전화응대·멘트 (${ASSISTANT_RESPONSE_TEMPLATES.length})`, icon: PhoneCall },
+                { id: 'glossary', label: `① 개념·용어 (${ASSISTANT_GLOSSARY.length})`, icon: BookOpenCheck },
+                { id: 'checklist', label: `② 월별 할 일 (${totalChecklistCount})`, icon: ListChecks },
+                { id: 'documents', label: `③ 서류 해부 (${HR_DOCUMENT_ANATOMIES.length})`, icon: FileSearch },
+                { id: 'scripts', label: `④ 전화응대 (${ASSISTANT_RESPONSE_TEMPLATES.length})`, icon: PhoneCall },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -414,61 +541,61 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
           </div>
 
           <div className="relative min-w-[220px] flex-1 sm:flex-none sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="용어·서식·할 일·키워드 검색..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs text-slate-900 bg-white/95 border border-white focus:outline-none focus:ring-2 focus:ring-amber-300"
+              placeholder="용어·서식·할 일 검색..."
+              className="w-full pl-9 pr-3 py-1.5 rounded-xl text-xs text-slate-900 bg-white border border-white focus:outline-none focus:ring-2 focus:ring-amber-300"
             />
           </div>
         </div>
       </div>
 
-      {/* Collapsible 5-Step Flow Banner */}
-      <div className="glass-card rounded-3xl p-4 space-y-3">
+      {/* Collapsible 5-Step Flow Banner (Default collapsed to reduce visual density) */}
+      <div className="glass-card rounded-2xl px-4 py-3 space-y-3">
         <button
           type="button"
           onClick={() => setShowFlowBanner((v) => !v)}
           className="w-full flex flex-wrap items-center justify-between gap-2 text-left"
         >
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-600 text-white">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-teal-700 text-white">
               1분 파악
             </span>
             <span className="text-sm font-extrabold text-navy-900">
-              처음 출근한 행정실무사 전용 · 초등교원 인사 5단계 전체 흐름도
+              처음 출근한 행정실무사 · 초등교원 인사 5단계 전체 흐름도
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600">
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
             {showFlowBanner ? '접기' : '펼쳐서 보기'}
             {showFlowBanner ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </span>
         </button>
 
         {showFlowBanner && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
             {ASSISTANT_FLOW_STEPS.map((st, idx) => (
               <div
                 key={st.stepNo}
-                className="bg-white/85 border border-slate-200 rounded-2xl p-3 space-y-1 relative min-w-0"
+                className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1.5 min-w-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-navy-900 text-white whitespace-nowrap shrink-0">
+                  <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-navy-900 text-white whitespace-nowrap shrink-0">
                     {st.stepNo}
                   </span>
-                  <span className="text-[10px] font-bold text-teal-800 whitespace-nowrap">
+                  <span className="text-xs font-bold text-teal-800 whitespace-nowrap">
                     {st.actor}
                   </span>
                 </div>
-                <div className="text-xs font-extrabold text-navy-900 break-keep flex items-center justify-between gap-1">
+                <div className="text-sm font-extrabold text-navy-900 break-keep flex items-center justify-between gap-1">
                   <span>{st.title}</span>
                   {idx < ASSISTANT_FLOW_STEPS.length - 1 && (
                     <ArrowRight className="w-3.5 h-3.5 text-slate-400 hidden lg:inline shrink-0" />
                   )}
                 </div>
-                <p className="text-[11px] text-slate-700 leading-snug break-keep">
+                <p className="text-xs text-slate-800 leading-relaxed break-keep">
                   {st.summary}
                 </p>
               </div>
@@ -477,7 +604,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
         )}
       </div>
 
-      {/* SECTION 1: Glossary */}
+      {/* SECTION 1: Glossary (Master-Detail default + Single-column List option) */}
       {section === 'glossary' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -487,121 +614,156 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setGlossaryCat(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition ${
                     glossaryCat === cat
                       ? 'bg-navy-900 text-white border-navy-900'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  {cat === 'ALL' ? '전체 개념 보기' : cat}
+                  {cat === 'ALL' ? '전체 개념' : cat}
                 </button>
               ))}
             </div>
-            <span className="text-xs font-bold text-slate-600">
-              검색 결과 {filteredGlossary.length}개
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {filteredGlossary.map((item) => (
-              <div
-                key={item.id}
-                className="glass-card glass-card-hover rounded-3xl p-4 space-y-2.5 flex flex-col justify-between min-w-0"
-              >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-navy-900/10 text-navy-900 border border-navy-900/15">
-                      {item.category}
-                    </span>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {item.pdfRef}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-extrabold text-navy-900 break-keep">
-                    {item.term}
-                  </h3>
-                  <p className="text-xs font-bold text-teal-800 bg-teal-50/80 border border-teal-200 rounded-xl px-3 py-2 break-keep">
-                    한 줄 핵심: {item.oneLine}
-                  </p>
-                  <p className="text-xs text-slate-700 leading-relaxed break-keep">
-                    {item.detail}
-                  </p>
-                </div>
-
-                <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-600 break-keep flex-1 min-w-[180px]">
-                    <strong className="text-amber-700">실무 예시:</strong> {item.example}
-                  </span>
-                  {item.relatedTab && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab(item.relatedTab!)}
-                      className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-blue-50 text-[11px] font-bold text-navy-900"
-                    >
-                      관련 기능 열기 <ArrowUpRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">
+                {filteredGlossary.length}개 항목
+              </span>
+              <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setReaderMode('split')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    readerMode === 'split'
+                      ? 'bg-navy-900 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <PanelLeft className="w-3.5 h-3.5" /> 목차+읽기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReaderMode('list')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    readerMode === 'list'
+                      ? 'bg-navy-900 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <LayoutList className="w-3.5 h-3.5" /> 전체 펼치기
+                </button>
               </div>
-            ))}
+            </div>
           </div>
+
+          {filteredGlossary.length === 0 ? (
+            <div className="glass-card rounded-3xl p-8 text-center text-sm text-slate-700">
+              검색 조건에 맞는 용어가 없습니다.
+            </div>
+          ) : readerMode === 'split' && activeGlossary ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-4 glass-card rounded-3xl p-3 space-y-1.5 lg:max-h-[640px] lg:overflow-y-auto">
+                {filteredGlossary.map((item) => {
+                  const selected = item.id === activeGlossary.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedGlossaryId(item.id)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-2xl border transition space-y-0.5 ${
+                        selected
+                          ? 'bg-blue-50 border-navy-900 border-l-4 shadow-sm'
+                          : 'bg-white border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-teal-800">{item.category}</div>
+                      <div className="text-sm font-extrabold text-navy-900 break-keep">
+                        {item.term}
+                      </div>
+                      <div className="text-xs text-slate-700 line-clamp-1">
+                        {item.oneLine}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="lg:col-span-8 glass-card rounded-3xl p-5 sm:p-6 min-w-0">
+                {renderGlossaryReader(activeGlossary)}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {filteredGlossary.map((item) => (
+                <div key={item.id} className="glass-card rounded-3xl p-5 sm:p-6 min-w-0">
+                  {renderGlossaryReader(item)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* SECTION 2: Checklist & Custom Tasks */}
       {section === 'checklist' && (
-        <div className="space-y-4">
-          {/* Add custom task form */}
-          <form
-            onSubmit={handleAddCustomTask}
-            className="glass-card rounded-3xl p-4 space-y-3"
-          >
+        <div className="space-y-3.5">
+          {/* Collapsible Add custom task form */}
+          <div className="glass-card rounded-3xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-teal-700 shrink-0" />
                 <h3 className="text-sm font-extrabold text-navy-900">
-                  내 실무 할 일 추가 (서부청 추가 지시사항·인수인계 기록)
+                  실무 체크리스트 ({completedCount}/{totalChecklistCount} 완료)
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-500">브라우저/앱 자동저장</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-              <select
-                aria-label="단계 선택"
-                value={newTaskStage}
-                onChange={(e) => setNewTaskStage(e.target.value)}
-                className="md:col-span-3 px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-800"
-              >
-                {STAGES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-                <option value="상시·개인 할 일">상시·개인 할 일</option>
-              </select>
-              <input
-                type="text"
-                value={newTaskTitle}
-                onChange={(e) => setNewTaskTitle(e.target.value)}
-                placeholder="예: 감천초·덕양초 충원계획표 A3 직인 누락 재요청"
-                className="md:col-span-5 px-3 py-2 rounded-xl text-xs bg-white border border-slate-300 text-slate-900"
-              />
-              <input
-                type="text"
-                value={newTaskMemo}
-                onChange={(e) => setNewTaskMemo(e.target.value)}
-                placeholder="세부 메모 (담당자/기한 등)"
-                className="md:col-span-3 px-3 py-2 rounded-xl text-xs bg-white border border-slate-300 text-slate-900"
-              />
               <button
-                type="submit"
-                className="md:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800"
+                type="button"
+                onClick={() => setShowAddTaskForm((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-navy-900 text-white hover:bg-navy-800"
               >
-                <Plus className="w-3.5 h-3.5" /> 추가
+                <Plus className="w-3.5 h-3.5" />
+                {showAddTaskForm ? '입력창 닫기' : '내 할 일 추가'}
               </button>
             </div>
-          </form>
+
+            {showAddTaskForm && (
+              <form onSubmit={handleAddCustomTask} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200">
+                <select
+                  aria-label="단계 선택"
+                  value={newTaskStage}
+                  onChange={(e) => setNewTaskStage(e.target.value)}
+                  className="md:col-span-3 px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-900"
+                >
+                  {STAGES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                  <option value="상시·개인 할 일">상시·개인 할 일</option>
+                </select>
+                <input
+                  type="text"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  placeholder="예: 감천초·덕양초 충원계획표 A3 직인 누락 재요청"
+                  className="md:col-span-5 px-3 py-2 rounded-xl text-xs bg-white border border-slate-300 text-slate-900"
+                />
+                <input
+                  type="text"
+                  value={newTaskMemo}
+                  onChange={(e) => setNewTaskMemo(e.target.value)}
+                  placeholder="세부 메모 (담당자/기한 등)"
+                  className="md:col-span-3 px-3 py-2 rounded-xl text-xs bg-white border border-slate-300 text-slate-900"
+                />
+                <button
+                  type="submit"
+                  className="md:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-extrabold bg-teal-700 text-white hover:bg-teal-800"
+                >
+                  저장
+                </button>
+              </form>
+            )}
+          </div>
 
           {/* Stage filter */}
           <div className="flex flex-wrap gap-1.5">
@@ -611,7 +773,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
                 stageFilter === 'ALL'
                   ? 'bg-navy-900 text-white border-navy-900'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
               }`}
             >
               전체 단계 ({totalChecklistCount})
@@ -624,7 +786,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
                   stageFilter === st
                     ? 'bg-navy-900 text-white border-navy-900'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
                 }`}
               >
                 {st}
@@ -634,8 +796,8 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
 
           {/* Custom tasks list */}
           {filteredCustomTasks.length > 0 && (
-            <div className="glass-card rounded-3xl p-4 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-teal-800 uppercase tracking-wide">
+            <div className="glass-card rounded-3xl p-4 sm:p-5 space-y-2.5">
+              <h4 className="text-xs font-extrabold text-teal-900 uppercase tracking-wide">
                 내가 추가한 할 일 ({filteredCustomTasks.length})
               </h4>
               <div className="space-y-2">
@@ -644,10 +806,10 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                   return (
                     <div
                       key={task.id}
-                      className={`rounded-2xl p-3 border flex flex-wrap items-start justify-between gap-2.5 ${
+                      className={`rounded-2xl p-3.5 border flex flex-wrap items-start justify-between gap-2.5 ${
                         task.done
-                          ? 'bg-emerald-50/70 border-emerald-200'
-                          : 'bg-white/90 border-slate-200'
+                          ? 'bg-emerald-50 border-emerald-200'
+                          : 'bg-white border-slate-200'
                       }`}
                     >
                       {isEditing ? (
@@ -657,7 +819,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                               aria-label="수정 단계 선택"
                               value={editTaskStage}
                               onChange={(e) => setEditTaskStage(e.target.value)}
-                              className="md:col-span-3 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-800"
+                              className="md:col-span-3 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-300 text-slate-900"
                             >
                               {STAGES.map((st) => (
                                 <option key={st} value={st}>
@@ -684,7 +846,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingTaskId(null)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200"
                             >
                               <X className="w-3.5 h-3.5" /> 취소
                             </button>
@@ -705,26 +867,26 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                             className="flex items-start gap-2.5 text-left min-w-0 flex-1"
                           >
                             {task.done ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                             ) : (
-                              <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                              <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
                             )}
-                            <div className="min-w-0 space-y-0.5">
+                            <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-900">
                                   {task.stage}
                                 </span>
-                                <span className="text-[10px] text-slate-500">{task.createdAt}</span>
+                                <span className="text-xs text-slate-600">{task.createdAt}</span>
                               </div>
                               <div
-                                className={`text-xs font-extrabold break-keep ${
+                                className={`text-sm font-extrabold break-keep ${
                                   task.done ? 'line-through text-slate-500' : 'text-navy-900'
                                 }`}
                               >
                                 {task.title}
                               </div>
                               {task.memo && (
-                                <p className="text-[11px] text-slate-600 break-keep">{task.memo}</p>
+                                <p className="text-xs text-slate-700 break-keep">{task.memo}</p>
                               )}
                             </div>
                           </button>
@@ -733,17 +895,17 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                               type="button"
                               onClick={() => startEditCustomTask(task)}
                               aria-label="개인 할 일 수정"
-                              className="p-1.5 text-slate-500 hover:text-navy-900 rounded-lg hover:bg-slate-100"
+                              className="p-1.5 text-slate-600 hover:text-navy-900 rounded-lg hover:bg-slate-100"
                             >
-                              <Pencil className="w-3.5 h-3.5" />
+                              <Pencil className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => deleteCustomTask(task.id)}
                               aria-label="개인 할 일 삭제"
-                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                              className="p-1.5 text-slate-500 hover:text-rose-600 rounded-lg hover:bg-rose-50"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </>
@@ -756,15 +918,16 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
           )}
 
           {/* Built-in stage checklist */}
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {filteredChecklist.map((item) => {
               const checked = checkedSet.has(item.id);
               const userNote = workbookState.notes[item.id] ?? '';
+              const showNoteInput = Boolean(userNote) || Boolean(openMemoIds[item.id]);
               return (
                 <div
                   key={item.id}
-                  className={`glass-card rounded-3xl p-4 space-y-2.5 transition ${
-                    checked ? 'opacity-85 border-emerald-300 bg-emerald-50/40' : ''
+                  className={`glass-card rounded-3xl p-4 sm:p-5 space-y-2.5 transition ${
+                    checked ? 'opacity-85 border-emerald-300 bg-emerald-50/50' : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -778,50 +941,64 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                       ) : (
                         <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
                       )}
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-navy-900/10 text-navy-900">
+                          <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-navy-900 border border-slate-300">
                             {item.stage}
                           </span>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950">
                             {item.monthLabel}
                           </span>
                           {item.isCritical && (
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                            <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900">
                               핵심 마감
                             </span>
                           )}
                           {item.forms && (
-                            <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                            <span className="text-xs font-bold text-teal-900 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
                               {item.forms}
                             </span>
                           )}
                         </div>
                         <h4
-                          className={`text-sm font-extrabold break-keep ${
+                          className={`text-base font-extrabold break-keep ${
                             checked ? 'line-through text-slate-500' : 'text-navy-900'
                           }`}
                         >
                           {item.title}
                         </h4>
-                        <p className="text-xs text-slate-700 leading-relaxed break-keep">
+                        <p className="reader-prose text-sm text-slate-800">
                           {item.description}
                         </p>
                       </div>
                     </button>
+
+                    {!showNoteInput && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenMemoIds((prev) => ({ ...prev, [item.id]: true }))
+                        }
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
+                      >
+                        <NotebookPen className="w-3.5 h-3.5" /> 메모
+                      </button>
+                    )}
                   </div>
 
-                  <div className="pl-8 grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
-                    <div className="lg:col-span-7 text-[11px] text-amber-900 bg-amber-50/90 border border-amber-200 rounded-xl px-3 py-1.5 break-keep">
+                  <div className="pl-8 space-y-2">
+                    <div className="text-xs sm:text-sm text-amber-950 bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2 leading-relaxed break-keep">
                       <strong>실무 팁:</strong> {item.tip}
                     </div>
-                    <input
-                      type="text"
-                      value={userNote}
-                      onChange={(e) => updateTaskNote(item.id, e.target.value)}
-                      placeholder="내 진행 메모 입력(자동저장)..."
-                      className="lg:col-span-5 text-xs px-3 py-1.5 rounded-xl bg-white/90 border border-slate-300 text-slate-800"
-                    />
+                    {showNoteInput && (
+                      <input
+                        type="text"
+                        value={userNote}
+                        onChange={(e) => updateTaskNote(item.id, e.target.value)}
+                        placeholder="내 진행 메모 입력(자동저장)..."
+                        className="w-full text-xs px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-900"
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -830,7 +1007,7 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
         </div>
       )}
 
-      {/* SECTION 3: HR Document Anatomies */}
+      {/* SECTION 3: HR Document Anatomies (Master-Detail default + Single-column List option) */}
       {section === 'documents' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -850,113 +1027,106 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
                     docCat === cat
                       ? 'bg-navy-900 text-white border-navy-900'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  {cat === 'ALL' ? '전체 서류 보기' : cat}
+                  {cat === 'ALL' ? '전체 서류' : cat}
                 </button>
               ))}
             </div>
-            <span className="text-xs font-bold text-slate-600">
-              총 {filteredDocs.length}종 서류
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
-            {filteredDocs.map((doc) => (
-              <div
-                key={doc.id}
-                className="glass-card glass-card-hover rounded-3xl p-4 space-y-3 flex flex-col justify-between min-w-0"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-navy-900 text-white">
-                        {doc.docCode}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                        {doc.category}
-                      </span>
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500">
-                      {doc.pdfRef}
-                    </span>
-                  </div>
-
-                  <h3 className="text-sm font-extrabold text-navy-900 break-keep">
-                    {doc.title}
-                  </h3>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-white/75 border border-slate-200/80 rounded-2xl p-2.5">
-                    <div className="break-keep">
-                      <span className="font-bold text-slate-500">제출 주체:</span>{' '}
-                      <span className="font-semibold text-slate-800">{doc.submitter}</span>
-                    </div>
-                    <div className="break-keep">
-                      <span className="font-bold text-slate-500">시기·기한:</span>{' '}
-                      <span className="font-extrabold text-rose-700">{doc.timing}</span>
-                    </div>
-                    <div className="break-keep">
-                      <span className="font-bold text-slate-500">제출 방법:</span>{' '}
-                      <span className="font-semibold text-teal-800">{doc.submitMethod}</span>
-                    </div>
-                    <div className="break-keep">
-                      <span className="font-bold text-slate-500">보관/제출처:</span>{' '}
-                      <span className="font-semibold text-slate-800">{doc.storagePlace}</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-extrabold text-emerald-800 flex items-center gap-1">
-                      <ClipboardCheck className="w-3.5 h-3.5" /> 실무사 필수 확인 포인트
-                    </div>
-                    <ul className="space-y-1 text-xs text-slate-700 list-disc pl-4 break-keep">
-                      {doc.checks.map((c, idx) => (
-                        <li key={idx}>{c}</li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="bg-rose-50/85 border border-rose-200 rounded-2xl p-2.5 space-y-1">
-                    <div className="text-[11px] font-extrabold text-rose-800">
-                      자주 발생하는 반려·오류 사례
-                    </div>
-                    <ul className="space-y-0.5 text-[11px] text-rose-900 list-disc pl-4 break-keep">
-                      {doc.commonMistakes.map((m, idx) => (
-                        <li key={idx}>{m}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                {doc.relatedTab && (
-                  <div className="pt-2 border-t border-slate-200/80 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab(doc.relatedTab!)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-navy-900 text-white hover:bg-navy-800 text-xs font-bold"
-                    >
-                      검토/작성 도구 바로가기 <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">
+                총 {filteredDocs.length}종
+              </span>
+              <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setReaderMode('split')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    readerMode === 'split'
+                      ? 'bg-navy-900 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <PanelLeft className="w-3.5 h-3.5" /> 목차+읽기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReaderMode('list')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${
+                    readerMode === 'list'
+                      ? 'bg-navy-900 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <LayoutList className="w-3.5 h-3.5" /> 전체 펼치기
+                </button>
               </div>
-            ))}
+            </div>
           </div>
+
+          {filteredDocs.length === 0 ? (
+            <div className="glass-card rounded-3xl p-8 text-center text-sm text-slate-700">
+              검색 조건에 맞는 인사 서류가 없습니다.
+            </div>
+          ) : readerMode === 'split' && activeDoc ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-4 glass-card rounded-3xl p-3 space-y-1.5 lg:max-h-[680px] lg:overflow-y-auto">
+                {filteredDocs.map((doc) => {
+                  const selected = doc.id === activeDoc.id;
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => setSelectedDocId(doc.id)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-2xl border transition space-y-1 ${
+                        selected
+                          ? 'bg-blue-50 border-navy-900 border-l-4 shadow-sm'
+                          : 'bg-white border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold text-navy-900">
+                          {doc.docCode}
+                        </span>
+                        <span className="text-xs font-bold text-rose-700">{doc.timing}</span>
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 break-keep">
+                        {doc.title}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="lg:col-span-8 glass-card rounded-3xl p-5 sm:p-6 min-w-0">
+                {renderDocReader(activeDoc)}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {filteredDocs.map((doc) => (
+                <div key={doc.id} className="glass-card rounded-3xl p-5 sm:p-6 min-w-0">
+                  {renderDocReader(doc)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* SECTION 4: Phone & School Response Scripts */}
+      {/* SECTION 4: Phone & School Response Scripts (Spacious 1-column cards) */}
       {section === 'scripts' && (
-        <div className="space-y-3">
-          <div className="glass-card rounded-3xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+        <div className="space-y-3.5">
+          <div className="glass-card rounded-3xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800">
             <div className="break-keep">
               <strong className="text-navy-900">응대 경계 안내:</strong>{' '}
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">
                 실무사 즉시안내
               </span>
               는 서식·제출·일반기준 안내이며,{' '}
-              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-950 font-bold">
                 장학사 확인후 안내
               </span>
               는 개별 경력 해석·예외 판단이 포함된 사안입니다.
@@ -967,10 +1137,10 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
                   key={cat}
                   type="button"
                   onClick={() => setScriptFilter(cat)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${
+                  className={`px-3 py-1 rounded-xl text-xs font-bold border ${
                     scriptFilter === cat
                       ? 'bg-navy-900 text-white border-navy-900'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
                   }`}
                 >
                   {cat === 'ALL' ? '전체' : cat}
@@ -979,47 +1149,42 @@ export const AssistantWorkbook: React.FC<AssistantWorkbookProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <div className="space-y-3.5">
             {filteredScripts.map((tpl) => (
               <div
                 key={tpl.id}
-                className="glass-card glass-card-hover rounded-3xl p-4 space-y-2.5 flex flex-col justify-between min-w-0"
+                className="glass-card rounded-3xl p-5 space-y-3 min-w-0"
               >
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-900 border border-slate-300">
                       {tpl.category}
                     </span>
                     <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                      className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold ${
                         tpl.boundary === '실무사 즉시안내'
-                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                          : 'bg-amber-100 text-amber-900 border border-amber-200'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+                          : 'bg-amber-100 text-amber-950 border border-amber-200'
                       }`}
                     >
                       {tpl.boundary}
                     </span>
                   </div>
-                  <h3 className="text-sm font-extrabold text-navy-900 break-keep">
-                    {tpl.situation}
-                  </h3>
-                  <div className="bg-white/90 border border-slate-200 rounded-2xl p-3 text-xs text-slate-800 leading-relaxed break-keep">
-                    "{tpl.script}"
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500">
-                    {tpl.notes}
-                  </span>
                   <button
                     type="button"
                     onClick={() => void handleCopyScript(tpl.script, tpl.situation)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy-900 text-white hover:bg-navy-800 text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-navy-900 text-white hover:bg-navy-800 text-xs font-extrabold"
                   >
                     <ClipboardCopy className="w-3.5 h-3.5" /> 멘트 복사
                   </button>
                 </div>
+                <h3 className="text-base font-extrabold text-navy-900 break-keep">
+                  {tpl.situation}
+                </h3>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 reader-prose">
+                  "{tpl.script}"
+                </div>
+                <div className="text-xs font-semibold text-slate-600">{tpl.notes}</div>
               </div>
             ))}
           </div>

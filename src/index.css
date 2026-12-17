@@ -4,11 +4,11 @@
 
 @layer base {
   html {
-    font-family: 'Malgun Gothic', '맑은 고딕', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    font-size: 14px;
-    line-height: 1.55;
+    font-family: 'Pretendard Variable', 'Pretendard', 'SUIT', 'Noto Sans KR', '맑은 고딕', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15.5px;
+    line-height: 1.65;
     color: #0f172a;
-    background-color: #e9eef6;
+    background-color: #eef2f7;
     word-break: keep-all;
     overflow-wrap: break-word;
     line-break: strict;
@@ -16,7 +16,7 @@
   }
 
   html[data-ui-theme='classic'] {
-    color: #1e293b;
+    color: #0f172a;
     background-color: #f3f5f8;
   }
 
@@ -24,10 +24,10 @@
     min-height: 100vh;
     overflow-x: clip;
     background:
-      radial-gradient(circle at 12% 14%, #dce9f9 0%, transparent 45%),
-      radial-gradient(circle at 86% 18%, #f6eadb 0%, transparent 44%),
-      radial-gradient(circle at 52% 88%, #d7efe7 0%, transparent 50%),
-      linear-gradient(135deg, #e9eef6 0%, #f4efe8 52%, #e4edf7 100%);
+      radial-gradient(circle at 12% 14%, rgba(219, 234, 254, 0.55) 0%, transparent 45%),
+      radial-gradient(circle at 86% 18%, rgba(246, 234, 219, 0.55) 0%, transparent 44%),
+      radial-gradient(circle at 52% 88%, rgba(215, 239, 231, 0.45) 0%, transparent 50%),
+      linear-gradient(135deg, #eef2f7 0%, #f5f2ec 52%, #e9f0f8 100%);
     background-attachment: fixed;
     transition: background 0.3s ease;
   }
@@ -38,15 +38,15 @@
   }
 
   html.text-scale-lg {
-    font-size: 16px; /* 약 115% */
+    font-size: 17px; /* 크게 */
   }
 
   html.text-scale-xl {
-    font-size: 18px; /* 약 130% */
+    font-size: 19px; /* 더 크게 */
   }
 
   html.text-scale-2xl {
-    font-size: 20px; /* 약 145% */
+    font-size: 21px; /* 특대 */
   }
 
   h1,
@@ -67,19 +67,19 @@
   }
 }
 
-/* Theme CSS Variables */
+/* Theme CSS Variables — Matte-White High-Contrast Glass */
 html,
 html[data-ui-theme='glass'] {
-  --shell-bg: rgba(255, 255, 255, 0.58);
-  --shell-border: rgba(255, 255, 255, 0.82);
-  --glass-card: rgba(255, 255, 255, 0.72);
-  --glass-card-strong: rgba(255, 255, 255, 0.88);
-  --glass-sub: rgba(248, 250, 252, 0.68);
-  --glass-border: rgba(255, 255, 255, 0.86);
-  --glass-inner-border: rgba(27, 54, 93, 0.11);
-  --shadow-shell: 0 24px 56px -18px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.88);
-  --shadow-card: 0 10px 26px -12px rgba(15, 23, 42, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.82);
-  --glass-blur: 20px;
+  --shell-bg: rgba(255, 255, 255, 0.86);
+  --shell-border: rgba(15, 23, 42, 0.12);
+  --glass-card: rgba(255, 255, 255, 0.95);
+  --glass-card-strong: #ffffff;
+  --glass-sub: rgba(248, 250, 252, 0.94);
+  --glass-border: rgba(15, 23, 42, 0.13);
+  --glass-inner-border: rgba(15, 23, 42, 0.14);
+  --shadow-shell: 0 20px 48px -18px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-card: 0 8px 22px -12px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --glass-blur: 14px;
 }
 
 html[data-ui-theme='classic'] {
@@ -95,36 +95,70 @@ html[data-ui-theme='classic'] {
   --glass-blur: 0px;
 }
 
-/* 고정 px 글꼴 클래스도 루트 글자 크기 배율에 맞춰 어휘·문단 비율이 함께 커지도록 rem으로 재정의 */
-.text-\[13px\] {
-  font-size: 0.9286rem;
+/* 작은 본문·라벨도 선명하게 읽히도록 최소 글자 크기 하한선 상향 */
+.text-sm {
+  font-size: 0.968rem;
+  line-height: 1.65;
+}
+.text-xs {
+  font-size: 0.875rem;
   line-height: 1.62;
 }
+.text-\[13px\] {
+  font-size: 0.935rem;
+  line-height: 1.65;
+}
 .text-\[12px\] {
-  font-size: 0.8571rem;
-  line-height: 1.58;
+  font-size: 0.875rem;
+  line-height: 1.62;
 }
 .text-\[11px\] {
-  font-size: 0.7857rem;
-  line-height: 1.52;
+  font-size: 0.8125rem;
+  line-height: 1.56;
 }
 .text-\[10px\] {
-  font-size: 0.7143rem;
-  line-height: 1.45;
+  font-size: 0.775rem;
+  line-height: 1.48;
 }
 
-/* 한글 조문·응대 문단 가독성 보정 */
+/* 한글 조문·응대 문단 및 넓은 읽기 패널 가독성 */
 .korean-prose {
   word-break: keep-all;
   overflow-wrap: break-word;
   line-break: strict;
   text-wrap: pretty;
-  line-height: 1.68;
+  line-height: 1.74;
   letter-spacing: -0.01em;
 }
+.reader-prose {
+  max-width: 72ch;
+  font-size: 0.98rem;
+  line-height: 1.8;
+  color: #0f172a;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  line-break: strict;
+  text-wrap: pretty;
+}
 html.text-scale-xl .korean-prose,
-html.text-scale-2xl .korean-prose {
-  line-height: 1.75;
+html.text-scale-2xl .korean-prose,
+html.text-scale-xl .reader-prose,
+html.text-scale-2xl .reader-prose {
+  line-height: 1.85;
+}
+
+/* 밝은 카드·문서 표면의 회색 텍스트 대비 강화 (어두운 히어로 배너 제외) */
+.glass-card .text-slate-500,
+.glass-workspace div.bg-white .text-slate-500 {
+  color: #475569;
+}
+.glass-card .text-slate-600,
+.glass-workspace div.bg-white .text-slate-600 {
+  color: #334155;
+}
+.obsidian-card .text-slate-500,
+.emerald-card .text-slate-500 {
+  color: #cbd5e1;
 }
 
 /* 큰 글자 배율(130%~145%)에서 2열 조문·서식 카드가 좁아져 2~3단어마다 줄바꿈되는 현상 방지 */
@@ -276,28 +310,28 @@ html[data-ui-theme='classic'] .kpi-active-glass {
   animation: tabFadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* All-Tab Glass Unification in Gov Warm Glass theme */
+/* All-Tab Glass Unification in Matte-White High-Contrast Glass */
 html[data-ui-theme='glass'] .glass-workspace div.bg-white.border,
 html[data-ui-theme='glass'] .glass-workspace section.bg-white.border {
-  background-color: rgba(255, 255, 255, 0.74);
-  border-top-color: rgba(255, 255, 255, 0.88);
-  border-right-color: rgba(255, 255, 255, 0.88);
-  border-bottom-color: rgba(255, 255, 255, 0.88);
-  border-radius: 1.35rem;
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  background-color: rgba(255, 255, 255, 0.97);
+  border-top-color: rgba(15, 23, 42, 0.13);
+  border-right-color: rgba(15, 23, 42, 0.13);
+  border-bottom-color: rgba(15, 23, 42, 0.13);
+  border-radius: 1.25rem;
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
   box-shadow: var(--shadow-card);
 }
 
 html[data-ui-theme='glass'] .glass-workspace div.bg-white.border.border-slate-300 {
-  border-left-color: rgba(255, 255, 255, 0.88);
+  border-left-color: rgba(15, 23, 42, 0.13);
 }
 
 html[data-ui-theme='glass'] .glass-workspace div.bg-\[\#f8fafc\].border,
 html[data-ui-theme='glass'] .glass-workspace div.bg-slate-50.border,
 html[data-ui-theme='glass'] .glass-workspace div.bg-slate-100.border {
-  background-color: rgba(248, 250, 252, 0.66);
-  border-color: rgba(27, 54, 93, 0.11);
+  background-color: rgba(248, 250, 252, 0.92);
+  border-color: rgba(15, 23, 42, 0.13);
   border-radius: 1rem;
 }
 

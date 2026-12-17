@@ -2887,7 +2887,7 @@ dependencies = [
 
 [[package]]
 name = "seobu-transfer-tool"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "reqwest",
  "rustls",

@@ -188,11 +188,11 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             </label>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-3">
+          <div className="space-y-3.5">
             {filteredArticles.map((art) => (
               <div
                 key={art.id}
-                className={`glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 min-w-0 ${
+                className={`glass-card glass-card-hover rounded-3xl p-5 sm:p-6 space-y-3 min-w-0 ${
                   art.is2027Amended ? 'border-l-4 border-l-amber-500' : ''
                 }`}
               >
@@ -212,19 +212,19 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                     </span>
                   )}
                 </div>
-                <h3 className="text-sm font-extrabold text-navy-900 flex items-center gap-1.5">
+                <h3 className="text-base font-extrabold text-navy-900 flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-busan-600 shrink-0" />
                   {art.title}
                 </h3>
                 {art.amendmentNote && (
-                  <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300 px-2.5 py-1.5 rounded">
+                  <div className="text-xs font-bold text-amber-950 bg-amber-50 border border-amber-300 px-3 py-2 rounded-xl">
                     [신구대비 핵심] {art.amendmentNote}
                   </div>
                 )}
-                <div className="text-[13px] font-bold text-busan-700 bg-blue-50 border border-blue-200 px-3 py-2 rounded korean-prose whitespace-pre-line">
+                <div className="text-sm font-bold text-busan-700 bg-blue-50 border border-blue-200 px-4 py-2.5 rounded-xl korean-prose whitespace-pre-line">
                   {art.summary}
                 </div>
-                <p className="text-[13px] text-slate-700 korean-prose whitespace-pre-line">{art.content}</p>
+                <p className="reader-prose whitespace-pre-line">{art.content}</p>
                 <ul className="space-y-1 pt-2 border-t border-slate-200">
                   {art.keyRules.map((rule, idx) => (
                     <li key={idx} className="text-xs text-slate-800 flex items-start gap-1.5">

@@ -97,9 +97,9 @@ export const FormsAndNeisGuide: React.FC = () => {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 adaptive-prose-grid gap-3">
+          <div className="space-y-3.5">
             {filteredForms.map((f) => (
-              <div key={f.formNo} className="glass-card glass-card-hover rounded-3xl p-4 sm:p-5 space-y-2.5 min-w-0">
+              <div key={f.formNo} className="glass-card glass-card-hover rounded-3xl p-5 sm:p-6 space-y-3 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                   <div className="flex items-center gap-1.5">
                     <span className="px-2.5 py-0.5 rounded bg-navy-900 text-white text-xs font-bold">
@@ -111,18 +111,18 @@ export const FormsAndNeisGuide: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <span className="px-2 py-0.5 rounded border border-blue-300 bg-blue-50 text-busan-700 text-xs font-bold">
+                  <span className="px-2.5 py-0.5 rounded border border-blue-300 bg-blue-50 text-busan-700 text-xs font-bold">
                     {f.submitMethod} · {f.storagePlace}
                   </span>
                 </div>
-                <h3 className="text-sm font-extrabold text-navy-900">{f.title}</h3>
-                <div className="text-xs text-slate-600 font-medium">대상: {f.targetRole}</div>
-                <div className="text-xs bg-amber-50 border border-amber-400 text-amber-950 px-3 py-2 rounded font-bold korean-prose whitespace-pre-line">
+                <h3 className="text-base font-extrabold text-navy-900">{f.title}</h3>
+                <div className="text-xs text-slate-700 font-semibold">대상: {f.targetRole}</div>
+                <div className="text-sm bg-amber-50 border border-amber-400 text-amber-950 px-4 py-2.5 rounded-xl font-bold korean-prose whitespace-pre-line">
                   출력·제출 규칙: {f.paperRule}
                 </div>
-                <ul className="space-y-1 text-xs text-slate-800 pt-1">
+                <ul className="space-y-1.5 reader-prose pt-1">
                   {f.keyCheckpoints.map((c, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
+                    <li key={idx} className="flex items-start gap-2">
                       <span className="text-navy-900 font-bold">▪</span>
                       <span>{c}</span>
                     </li>
