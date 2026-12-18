@@ -132,7 +132,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 modal-glass-backdrop flex items-start justify-center pt-16 sm:pt-20 p-4 no-print"
+      className="fixed inset-0 z-50 modal-glass-backdrop rl-backdrop-in flex items-start justify-center pt-16 sm:pt-20 p-4 no-print"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -141,7 +141,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="빠른 검색 및 이동 팔레트"
-        className="glass-shell rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl"
+        className="glass-shell rl-modal-pop rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl"
         style={{ background: 'var(--glass-card-strong)' }}
       >
         <div className="px-4 py-3 border-b border-slate-300/60 flex items-center gap-2.5">
@@ -159,7 +159,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-2 py-0.5 rounded-full glass-sub text-xs font-mono font-bold text-slate-700 hover:bg-white"
+            className="rl-press px-2 py-0.5 rounded-full glass-sub text-xs font-mono font-bold text-slate-700 hover:bg-white"
           >
             ESC
           </button>
@@ -179,7 +179,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   type="button"
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={it.action}
-                  className={`w-full text-left px-3 py-2 rounded-2xl flex items-center justify-between gap-3 transition ${
+                  className={`rl-press w-full text-left px-3 py-2 rounded-2xl flex items-center justify-between gap-3 ${
                     isSelected ? 'bg-navy-900 text-white shadow-sm' : 'hover:bg-white/75 text-slate-800'
                   }`}
                 >

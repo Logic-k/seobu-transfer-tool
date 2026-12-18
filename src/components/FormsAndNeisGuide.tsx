@@ -196,7 +196,7 @@ export const FormsAndNeisGuide: React.FC = () => {
               </thead>
               <tbody>
                 {TRANSFER_SCHEDULE_2027.map((s) => (
-                  <tr key={s.id} className={s.isCritical ? '!bg-amber-50/60' : ''}>
+                  <tr key={s.id} className={s.isCritical ? 'gov-row-critical' : ''}>
                     <td className="py-2 px-3 font-bold text-navy-900 whitespace-nowrap">
                       {s.phase}
                     </td>

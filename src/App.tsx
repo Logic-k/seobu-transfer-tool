@@ -97,9 +97,13 @@ export function App() {
 
   const [uiTheme, setUiTheme] = useState<UiTheme>(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) === 'classic' ? 'classic' : 'glass';
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'classic' || saved === 'renderloop') {
+        return saved;
+      }
+      return 'renderloop';
     } catch {
-      return 'glass';
+      return 'renderloop';
     }
   });
   const [focusedSchoolId, setFocusedSchoolId] = useState<string | null>(null);
@@ -300,9 +304,7 @@ export function App() {
         textScale={textScale}
         onChangeTextScale={setTextScale}
         uiTheme={uiTheme}
-        onToggleUiTheme={() =>
-          setUiTheme((prev) => (prev === 'glass' ? 'classic' : 'glass'))
-        }
+        onChangeUiTheme={setUiTheme}
         onSelectSchool={(schoolId) => {
           setFocusedSchoolId(schoolId);
           setActiveTab('dashboard');

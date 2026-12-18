@@ -11,16 +11,18 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Minus,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Printer,
   Scale,
   ShieldCheck,
-  Sparkles,
+  Sun,
   Type,
   UserCog,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { Update } from '@tauri-apps/plugin-updater';
 import {
   EducationOffice,
@@ -32,6 +34,7 @@ import {
 } from '../types/transfer';
 import { OFFICE_LABELS } from '../data/schools';
 import { CommandPalette } from './CommandPalette';
+import { AppBrandLogo, SlidingSegmented } from './RenderLoopPrimitives';
 import { UpdateBanner, UpdateHeaderButton } from './UpdateBanner';
 
 interface LayoutProps {
@@ -44,7 +47,7 @@ interface LayoutProps {
   textScale: TextScale;
   onChangeTextScale: (scale: TextScale) => void;
   uiTheme: UiTheme;
-  onToggleUiTheme: () => void;
+  onChangeUiTheme: (theme: UiTheme) => void;
   onSelectSchool: (schoolId: string) => void;
   localAiConfig: LocalAiConfig;
   onToggleLocalAi: () => void;
@@ -55,7 +58,7 @@ const NAV_ITEMS: {
   id: TabId;
   label: string;
   sub: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   isAssistantPriority?: boolean;
 }[] = [
   { id: 'dashboard', label: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완관리', icon: LayoutDashboard },
@@ -79,6 +82,16 @@ const SCALE_STEPS: { value: TextScale; label: string; pct: string }[] = [
   { value: 'xxlarge', label: '특대', pct: '145%' },
 ];
 
+const THEME_OPTIONS: {
+  id: UiTheme;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { id: 'renderloop', label: '라이트', icon: Sun },
+  { id: 'dark', label: '다크', icon: Moon },
+  { id: 'classic', label: '클래식', icon: LayoutGrid },
+];
+
 const SEARCH_PROMPTS = [
   '부민초 2027 급지조정 확인...',
   '실무사 전보서류·초빙·계약제 개념 보기...',
@@ -97,7 +110,7 @@ export const Layout: React.FC<LayoutProps> = ({
   textScale,
   onChangeTextScale,
   uiTheme,
-  onToggleUiTheme,
+  onChangeUiTheme,
   onSelectSchool,
   localAiConfig,
   onToggleLocalAi,
@@ -106,9 +119,10 @@ export const Layout: React.FC<LayoutProps> = ({
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [promptText, setPromptText] = useState(SEARCH_PROMPTS[0]);
+  const [promptIndex, setPromptIndex] = useState(0);
 
-  const isGlass = uiTheme === 'glass';
+  const isModern = uiTheme !== 'classic';
+  const isDark = uiTheme === 'dark';
   const scaleIdx = Math.max(0, SCALE_STEPS.findIndex((s) => s.value === textScale));
   const currentScaleInfo = SCALE_STEPS[scaleIdx] ?? SCALE_STEPS[0];
   const baseNavItems = localAiConfig.enabled
@@ -134,296 +148,299 @@ export const Layout: React.FC<LayoutProps> = ({
   }, []);
 
   useEffect(() => {
-    let pIdx = 0;
-    let cIdx = SEARCH_PROMPTS[0].length;
-    let deleting = true;
-    let timer: ReturnType<typeof setTimeout>;
-
-    const tick = () => {
-      const target = SEARCH_PROMPTS[pIdx];
-      if (deleting) {
-        cIdx = Math.max(0, cIdx - 1);
-        setPromptText(cIdx > 0 ? target.slice(0, cIdx) : '학교명·조문·서식 빠른 검색...');
-        if (cIdx === 0) {
-          deleting = false;
-          pIdx = (pIdx + 1) % SEARCH_PROMPTS.length;
-          timer = setTimeout(tick, 350);
-          return;
-        }
-        timer = setTimeout(tick, 24);
-      } else {
-        cIdx += 1;
-        setPromptText(target.slice(0, cIdx));
-        if (cIdx >= target.length) {
-          deleting = true;
-          timer = setTimeout(tick, 1800);
-          return;
-        }
-        timer = setTimeout(tick, 55);
-      }
-    };
-
-    timer = setTimeout(tick, 2200);
-    return () => clearTimeout(timer);
+    const id = setInterval(() => {
+      setPromptIndex((prev) => (prev + 1) % SEARCH_PROMPTS.length);
+    }, 3800);
+    return () => clearInterval(id);
   }, []);
 
   return (
     <div
-      className={`min-h-screen overflow-x-clip flex flex-col lg:flex-row text-slate-900 ${
-        isGlass ? 'p-2.5 sm:p-3.5 lg:p-4 gap-3.5' : 'bg-[#f3f5f8]'
+      className={`min-h-screen overflow-x-clip flex flex-col lg:flex-row ${
+        isDark
+          ? 'text-slate-100 p-2.5 sm:p-3.5 lg:p-4 gap-3.5'
+          : isModern
+          ? 'text-slate-900 p-2.5 sm:p-3.5 lg:p-4 gap-3.5'
+          : 'text-slate-900 bg-[#f3f5f8]'
       }`}
     >
-      {/* Subtle Ambient Shapes for Gov Warm Glass Refraction */}
-      {isGlass && (
-        <div className="fixed inset-0 pointer-events-none overflow-hidden -z-10 no-print" aria-hidden="true">
-          <svg className="w-full h-full opacity-25" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
-            <defs>
-              <linearGradient id="govAmbientWarm" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#94785c" stopOpacity="0.24" />
-                <stop offset="100%" stopColor="#d4b99c" stopOpacity="0.06" />
-              </linearGradient>
-              <linearGradient id="govAmbientCool" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.16" />
-                <stop offset="100%" stopColor="#10b981" stopOpacity="0.14" />
-              </linearGradient>
-            </defs>
-            <circle cx="220" cy="160" r="260" fill="url(#govAmbientCool)" />
-            <circle cx="1220" cy="220" r="300" fill="url(#govAmbientWarm)" />
-            <rect x="80" y="540" width="520" height="280" rx="48" fill="url(#govAmbientWarm)" />
-            <circle cx="1080" cy="740" r="240" fill="url(#govAmbientCool)" />
-          </svg>
-        </div>
-      )}
-
-      {/* Left Sidebar (Floating Glass in glass mode, Solid Navy in classic mode) */}
+      {/* Left Sidebar: Detached Dark Floating Rail (RenderLoop Light/Dark) OR Classic Solid Navy */}
       <aside
         className={`${
-          sidebarOpen ? 'flex' : 'hidden'
-        } w-full lg:w-[clamp(236px,17rem,280px)] flex-col shrink-0 transition-all ${
-          isGlass
-            ? 'glass-shell rounded-3xl overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]'
+          sidebarOpen
+            ? 'flex w-full lg:w-[clamp(238px,17.2rem,282px)]'
+            : 'hidden lg:flex lg:w-[68px]'
+        } flex-col shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isModern
+            ? 'bg-[#161922] text-slate-100 border border-white/10 rounded-2xl shadow-xl overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]'
             : 'bg-navy-900 text-white border-r border-navy-800'
         }`}
       >
-        {/* Brand Badge */}
-        <div
-          className={`px-4 py-3.5 ${
-            isGlass
-              ? 'bg-gradient-to-br from-navy-900 via-[#1f3b64] to-[#0f766e] text-white'
-              : 'border-b border-navy-700 bg-[#152b4b] text-white'
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white/15 border border-white/30 flex items-center justify-center font-extrabold text-xs tracking-tighter shadow-sm">
-              부산
-            </div>
-            <div>
-              <div className="text-[11px] text-blue-100 font-semibold">
-                2027학년도 유·초등교원
-              </div>
-              <h1 className="text-sm font-bold leading-tight">
-                전보업무 지원·검토 시스템
-              </h1>
-            </div>
-          </div>
-
-          <div className="mt-2.5 flex items-center gap-1.5 text-[11px] bg-black/20 border border-white/15 text-emerald-200 px-2.5 py-1 rounded-full">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>비식별(무기명) · PC 로컬 처리</span>
-          </div>
-        </div>
-
-        {/* Mode & Office */}
-        <div
-          className={`p-3 space-y-2.5 ${
-            isGlass
-              ? 'border-b border-white/60 bg-white/35'
-              : 'border-b border-navy-700 bg-navy-800/50'
-          }`}
-        >
-          <div>
+        {sidebarOpen ? (
+          <>
+            {/* Brand Header */}
             <div
-              className={`text-[11px] font-bold mb-1 ${
-                isGlass ? 'text-slate-700' : 'text-slate-300'
+              className={`px-4 py-3.5 ${
+                isModern
+                  ? 'border-b border-white/10 bg-gradient-to-br from-[#1b2232] via-[#161c28] to-[#122628]'
+                  : 'border-b border-navy-700 bg-[#152b4b]'
               }`}
             >
-              담당자 권한 모드
-            </div>
-            <div
-              className={`grid grid-cols-2 gap-1 p-0.5 ${
-                isGlass
-                  ? 'glass-sub rounded-full'
-                  : 'bg-navy-900 rounded border border-navy-700'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onUserModeChange('assistant')}
-                className={`px-2 py-1.5 text-xs font-bold transition ${
-                  isGlass ? 'rounded-full' : 'rounded'
-                } ${
-                  userMode === 'assistant'
-                    ? isGlass
-                      ? 'bg-navy-900 text-white shadow-sm'
-                      : 'bg-busan-600 text-white'
-                    : isGlass
-                    ? 'text-slate-700 hover:bg-white/60'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                실무사 보조
-              </button>
-              <button
-                type="button"
-                onClick={() => onUserModeChange('supervisor')}
-                className={`px-2 py-1.5 text-xs font-bold transition inline-flex items-center justify-center gap-1 ${
-                  isGlass ? 'rounded-full' : 'rounded'
-                } ${
-                  userMode === 'supervisor'
-                    ? isGlass
-                      ? 'bg-amber-400 text-navy-900 shadow-sm'
-                      : 'bg-amber-400 text-navy-900'
-                    : isGlass
-                    ? 'text-slate-700 hover:bg-white/60'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <UserCog className="w-3.5 h-3.5" />
-                장학사 관리
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label
-              className={`text-[11px] font-bold block mb-1 ${
-                isGlass ? 'text-slate-700' : 'text-slate-300'
-              }`}
-            >
-              관할 교육지원청
-            </label>
-            <select
-              aria-label="관할 교육지원청 선택"
-              value={selectedOffice}
-              onChange={(e) => onOfficeChange(e.target.value as EducationOffice)}
-              className={`w-full text-xs font-bold px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                isGlass
-                  ? 'glass-sub rounded-xl text-navy-900'
-                  : 'bg-navy-900 border border-navy-600 text-white rounded'
-              }`}
-            >
-              {OFFICES.map((o) => (
-                <option key={o} value={o}>
-                  {OFFICE_LABELS[o]} ({o === '서부' ? '4구역' : '5구역'})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Navigation Menu */}
-        <nav className="flex-1 min-h-0 p-2.5 space-y-1 overflow-y-auto">
-          {visibleNavItems.map((item, index) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            const isAiTab = item.id === 'localAi';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onTabChange(item.id)}
-                className={`w-full text-left px-3 py-2 flex items-start gap-2.5 transition ${
-                  isGlass
-                    ? `rounded-2xl ${
-                        active
-                          ? 'bg-white/95 text-navy-900 shadow-sm border border-white font-extrabold'
-                          : 'text-slate-800 hover:bg-white/55 border border-transparent'
-                      }`
-                    : `rounded border-l-4 ${
-                        active
-                          ? 'bg-[#254778] text-white border-amber-400 font-bold'
-                          : 'border-transparent text-slate-200 hover:bg-navy-800 hover:text-white'
-                      }`
-                }`}
-              >
-                <Icon
-                  className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    isGlass
-                      ? active
-                        ? 'text-teal-700'
-                        : 'text-navy-900/75'
-                      : active
-                      ? 'text-amber-300'
-                      : 'text-blue-300'
-                  }`}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] leading-snug flex items-start justify-between gap-1">
-                    <span className="break-keep leading-snug">
-                      {index + 1}. {item.label}
-                    </span>
-                    {item.isAssistantPriority && (
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                          userMode === 'assistant'
-                            ? 'bg-teal-600 text-white'
-                            : isGlass
-                            ? 'bg-teal-100 text-teal-800'
-                            : 'bg-teal-900/70 text-teal-200'
-                        }`}
-                      >
-                        실무사
-                      </span>
-                    )}
-                    {isAiTab && (
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                          localAiConfig.enabled
-                            ? 'bg-emerald-600 text-white'
-                            : isGlass
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-navy-700 text-slate-300'
-                        }`}
-                      >
-                        {localAiConfig.enabled ? 'ON' : 'OFF'}
-                      </span>
-                    )}
+              <div className="flex items-center gap-2.5">
+                <AppBrandLogo size={38} />
+                <div className="min-w-0">
+                  <div className="text-[11px] text-amber-300/95 font-bold">
+                    2027학년도 유·초등교원
                   </div>
-                  <div
-                    className={`text-[11px] break-keep leading-snug mt-0.5 ${
-                      isGlass
-                        ? active
-                          ? 'text-slate-600 font-medium'
-                          : 'text-slate-600'
-                        : 'text-slate-300/90'
+                  <h1 className="text-sm font-extrabold leading-tight text-white">
+                    전보업무 지원·검토 시스템
+                  </h1>
+                </div>
+              </div>
+
+              <div className="mt-2.5 flex items-center gap-1.5 text-[11px] bg-white/[0.06] border border-white/10 text-emerald-300 px-2.5 py-1 rounded-full">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span>비식별(무기명) · PC 로컬 처리</span>
+              </div>
+            </div>
+
+            {/* Mode & Office */}
+            <div
+              className={`p-3 space-y-2.5 ${
+                isModern
+                  ? 'border-b border-white/10 bg-white/[0.02]'
+                  : 'border-b border-navy-700 bg-navy-800/50'
+              }`}
+            >
+              <div>
+                <div className="text-[11px] font-bold mb-1 text-slate-300">
+                  담당자 권한 모드
+                </div>
+                <div
+                  className={`grid grid-cols-2 gap-1 p-0.5 ${
+                    isModern
+                      ? 'bg-black/35 border border-white/10 rounded-full'
+                      : 'bg-navy-900 rounded border border-navy-700'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onUserModeChange('assistant')}
+                    className={`rl-press px-2 py-1.5 text-xs font-bold ${
+                      isModern ? 'rounded-full' : 'rounded'
+                    } ${
+                      userMode === 'assistant'
+                        ? isModern
+                          ? 'bg-teal-500 text-[#0b1314] shadow-sm'
+                          : 'bg-busan-600 text-white'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
-                    {item.sub}
-                  </div>
+                    실무사 보조
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUserModeChange('supervisor')}
+                    className={`rl-press px-2 py-1.5 text-xs font-bold inline-flex items-center justify-center gap-1 ${
+                      isModern ? 'rounded-full' : 'rounded'
+                    } ${
+                      userMode === 'supervisor'
+                        ? 'bg-amber-400 text-[#111318] shadow-sm'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <UserCog className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    장학사 관리
+                  </button>
                 </div>
-              </button>
-            );
-          })}
-        </nav>
+              </div>
 
-        <div
-          className={`px-3.5 py-2.5 text-[11px] space-y-0.5 ${
-            isGlass
-              ? 'border-t border-white/60 bg-white/30 text-slate-700 font-medium'
-              : 'border-t border-navy-700 bg-[#152b4b] text-slate-300'
-          }`}
-        >
-          <div>근거: 2027학년도 인사관리(세부)기준</div>
-          <div>전보서류작성요령(2026.11.) 기준</div>
-        </div>
+              <div>
+                <label className="text-[11px] font-bold block mb-1 text-slate-300">
+                  관할 교육지원청
+                </label>
+                <select
+                  aria-label="관할 교육지원청 선택"
+                  value={selectedOffice}
+                  onChange={(e) => onOfficeChange(e.target.value as EducationOffice)}
+                  className={`w-full text-xs font-bold px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                    isModern
+                      ? 'bg-[#0e1117] border border-white/15 rounded-xl text-white'
+                      : 'bg-navy-900 border border-navy-600 text-white rounded'
+                  }`}
+                >
+                  {OFFICES.map((o) => (
+                    <option key={o} value={o}>
+                      {OFFICE_LABELS[o]} ({o === '서부' ? '4구역' : '5구역'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Full Navigation Menu */}
+            <nav className="flex-1 min-h-0 p-2.5 space-y-1 overflow-y-auto">
+              {visibleNavItems.map((item, index) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                const isAiTab = item.id === 'localAi';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTabChange(item.id)}
+                    className={`group rl-press w-full text-left px-3 py-2 flex items-start gap-2.5 hover:translate-x-0.5 ${
+                      isModern
+                        ? `rounded-xl ${
+                            active
+                              ? 'bg-white/[0.12] text-white border border-white/15 font-extrabold shadow-sm'
+                              : 'text-slate-300 hover:bg-white/[0.06] hover:text-white border border-transparent'
+                          }`
+                        : `rounded border-l-4 ${
+                            active
+                              ? 'bg-[#254778] text-white border-amber-400 font-bold'
+                              : 'border-transparent text-slate-200 hover:bg-navy-800 hover:text-white'
+                          }`
+                    }`}
+                  >
+                    <Icon
+                      strokeWidth={1.75}
+                      className={`w-4 h-4 mt-0.5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                        active
+                          ? 'text-amber-400'
+                          : isModern
+                          ? 'text-slate-400'
+                          : 'text-blue-300'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] leading-snug flex items-start justify-between gap-1">
+                        <span className="break-keep leading-snug">
+                          {index + 1}. {item.label}
+                        </span>
+                        {item.isAssistantPriority && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                              userMode === 'assistant'
+                                ? 'bg-teal-500 text-[#0b1314]'
+                                : 'bg-teal-900/75 text-teal-200 border border-teal-500/30'
+                            }`}
+                          >
+                            실무사
+                          </span>
+                        )}
+                        {isAiTab && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                              localAiConfig.enabled
+                                ? 'bg-emerald-500 text-[#0b1314]'
+                                : 'bg-white/10 text-slate-300'
+                            }`}
+                          >
+                            {localAiConfig.enabled ? 'ON' : 'OFF'}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`text-[11px] break-keep leading-snug mt-0.5 ${
+                          active ? 'text-slate-200 font-medium' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.sub}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div
+              className={`px-3.5 py-2.5 text-[11px] space-y-0.5 ${
+                isModern
+                  ? 'border-t border-white/10 bg-black/20 text-slate-400'
+                  : 'border-t border-navy-700 bg-[#152b4b] text-slate-300'
+              }`}
+            >
+              <div>근거: 2027학년도 인사관리(세부)기준</div>
+              <div>전보서류작성요령(2026.11.) 기준</div>
+            </div>
+          </>
+        ) : (
+          /* Dealwell-inspired 68px Slim Icon Rail when collapsed on desktop */
+          <div className="flex flex-col items-center py-3 gap-2.5 flex-1 min-h-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              title="사이드바 펼치기"
+              aria-label="사이드바 펼치기"
+              className="p-1 rounded-xl hover:bg-white/10 transition"
+            >
+              <AppBrandLogo size={34} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onUserModeChange(userMode === 'assistant' ? 'supervisor' : 'assistant')
+              }
+              title={
+                userMode === 'assistant'
+                  ? '현재: 실무사 보조 (클릭하여 장학사 모드로 전환)'
+                  : '현재: 장학사 관리 (클릭하여 실무사 모드로 전환)'
+              }
+              className={`w-10 h-7 rounded-full text-[10px] font-extrabold border transition ${
+                userMode === 'assistant'
+                  ? 'bg-teal-500 text-[#0b1314] border-teal-400'
+                  : 'bg-amber-400 text-[#111318] border-amber-300'
+              }`}
+            >
+              {userMode === 'assistant' ? '실무' : '장학'}
+            </button>
+
+            <div className="w-8 h-px bg-white/10" />
+
+            <nav className="flex-1 min-h-0 w-full flex flex-col items-center gap-1.5 overflow-y-auto px-2 py-1">
+              {visibleNavItems.map((item, idx) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTabChange(item.id)}
+                    title={`${idx + 1}. ${item.label} — ${item.sub}`}
+                    aria-label={`${idx + 1}. ${item.label}`}
+                    className={`rl-press w-11 h-11 rounded-xl flex items-center justify-center relative hover:scale-105 ${
+                      active
+                        ? 'bg-amber-400 text-[#111318] shadow-md'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" strokeWidth={1.75} />
+                  </button>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              title="사이드바 펼치기"
+              aria-label="사이드바 펼치기"
+              className="w-10 h-10 rounded-xl border border-white/15 bg-white/[0.05] hover:bg-white/15 flex items-center justify-center text-slate-200"
+            >
+              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 gap-3.5">
-        {/* Top Floating Glass Bar */}
+        {/* Top Floating Bar */}
         <header
           className={`px-3.5 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 sticky z-20 ${
-            isGlass
+            isModern
               ? 'glass-shell rounded-2xl top-2.5'
               : 'bg-white border-b-2 border-navy-900 top-0'
           }`}
@@ -432,27 +449,31 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               onClick={() => setSidebarOpen((v) => !v)}
-              aria-label={sidebarOpen ? '좌측 메뉴 접기' : '좌측 메뉴 펼치기'}
-              title={sidebarOpen ? '좌측 메뉴 접기 (넓은 화면)' : '좌측 메뉴 펼치기'}
-              className={`p-1.5 border transition shrink-0 ${
-                isGlass
-                  ? 'rounded-xl bg-white/80 border-white text-navy-900 hover:bg-white shadow-sm'
+              aria-label={sidebarOpen ? '슬림 아이콘 레일로 접기' : '좌측 메뉴 펼치기'}
+              title={sidebarOpen ? '슬림 아이콘 레일로 접기 (넓은 작업화면)' : '좌측 메뉴 펼치기'}
+              className={`rl-press p-1.5 border shrink-0 ${
+                isModern
+                  ? 'rounded-xl bg-white border-slate-200 text-navy-900 hover:bg-slate-50 shadow-sm'
                   : 'rounded bg-slate-100 border-slate-300 text-navy-900 hover:bg-slate-200'
               }`}
             >
               {sidebarOpen ? (
-                <PanelLeftClose className="w-4 h-4" />
+                <PanelLeftClose className="w-4 h-4" strokeWidth={1.75} />
               ) : (
-                <PanelLeftOpen className="w-4 h-4" />
+                <PanelLeftOpen className="w-4 h-4" strokeWidth={1.75} />
               )}
             </button>
             <span
               className={`px-2.5 py-0.5 text-xs font-bold border shrink-0 ${
-                isGlass ? 'rounded-full' : 'rounded'
+                isModern ? 'rounded-full' : 'rounded'
               } ${
                 userMode === 'supervisor'
-                  ? 'bg-amber-50 text-amber-900 border-amber-400'
-                  : 'bg-blue-50 text-busan-700 border-blue-300'
+                  ? isDark
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                    : 'bg-amber-50 text-amber-900 border-amber-300'
+                  : isDark
+                  ? 'bg-teal-500/20 text-teal-300 border-teal-400/40'
+                  : 'bg-teal-50 text-teal-900 border-teal-300'
               }`}
             >
               {userMode === 'supervisor' ? '장학사 관리' : '실무사 보조'}
@@ -467,19 +488,32 @@ export const Layout: React.FC<LayoutProps> = ({
             type="button"
             onClick={() => setPaletteOpen(true)}
             className={`w-full sm:w-auto sm:flex-1 sm:min-w-[160px] max-w-md flex items-center justify-between gap-2 px-3 py-1.5 text-left transition ${
-              isGlass
-                ? 'rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.10] border border-white/75'
+              isDark
+                ? 'rounded-full bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-slate-200'
+                : isModern
+                ? 'rounded-full bg-slate-900/[0.045] hover:bg-slate-900/[0.08] border border-slate-900/10'
                 : 'rounded bg-slate-100 hover:bg-slate-200 border border-slate-300'
             }`}
             title="학교명·메뉴 빠른 검색 팔레트 열기 (Ctrl+K)"
           >
-            <span className="flex items-center gap-2 min-w-0">
-              <span className="w-4 h-4 rounded-full ai-orb shrink-0" />
-              <span className="text-xs font-medium text-slate-700 truncate">{promptText}</span>
+            <span className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+              <span className="w-3.5 h-3.5 rounded-full ai-orb shrink-0" />
+              <span
+                key={promptIndex}
+                className={`rl-prompt-slide block text-xs font-medium truncate ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}
+              >
+                {SEARCH_PROMPTS[promptIndex]}
+              </span>
             </span>
             <kbd
-              className={`px-2 py-0.5 text-[11px] font-mono font-bold text-slate-700 shrink-0 ${
-                isGlass ? 'rounded-full bg-white/80' : 'rounded bg-white border border-slate-300'
+              className={`px-2 py-0.5 text-[11px] font-mono font-bold shrink-0 ${
+                isDark
+                  ? 'rounded-full bg-white/10 text-slate-200 border border-white/15'
+                  : isModern
+                  ? 'rounded-full bg-white text-slate-700 border border-slate-200'
+                  : 'rounded bg-white text-slate-700 border border-slate-300'
               }`}
             >
               Ctrl+K
@@ -488,44 +522,52 @@ export const Layout: React.FC<LayoutProps> = ({
 
           {/* Right Toolbar Controls */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleUiTheme}
-              className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 border transition ${
-                isGlass
-                  ? 'rounded-full bg-white/80 border-white text-navy-900 hover:bg-white shadow-sm'
-                  : 'rounded bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
-              }`}
-              title="화면 디자인 테마 전환 (공무 웜 글래스 ↔ 공무 클래식)"
-            >
-              {isGlass ? (
-                <Sparkles className="w-3.5 h-3.5 text-teal-700" />
-              ) : (
-                <LayoutGrid className="w-3.5 h-3.5 text-navy-900" />
-              )}
-              {isGlass ? '웜 글래스' : '클래식'}
-            </button>
+            {/* Risemark Tactile Sliding 3-Mode Theme Switcher */}
+            <SlidingSegmented
+              ariaLabel="화면 테마 전환"
+              value={uiTheme}
+              onChange={onChangeUiTheme}
+              darkTextClass={
+                isDark ? 'text-slate-300 hover:text-white' : 'text-slate-700 hover:text-slate-900'
+              }
+              options={THEME_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                return {
+                  id: opt.id,
+                  label: (
+                    <>
+                      <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>{opt.label}</span>
+                    </>
+                  ),
+                };
+              })}
+            />
 
             <button
               type="button"
               onClick={onToggleLocalAi}
-              className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
-                isGlass ? 'rounded-full' : 'rounded'
+              className={`rl-press inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
+                isModern ? 'rounded-full' : 'rounded'
               } ${
                 localAiConfig.enabled
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-900 hover:bg-emerald-100'
-                  : 'bg-white/80 border-slate-300 text-slate-700 hover:bg-white'
+                  ? isDark
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-400 text-emerald-900 hover:bg-emerald-100'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
               }`}
               title="선택 기능: PC 로컬 AI(127.0.0.1) 메뉴 표시 및 설정"
             >
-              <Bot className="w-3.5 h-3.5 text-navy-900" />
+              <Bot className="w-3.5 h-3.5" strokeWidth={1.75} />
               로컬 AI: {localAiConfig.enabled ? 'ON' : 'OFF'}
             </button>
 
             <div
-              className={`inline-flex items-center border border-slate-300/80 bg-white/85 overflow-hidden ${
-                isGlass ? 'rounded-full' : 'rounded'
-              }`}
+              className={`inline-flex items-center border overflow-hidden ${
+                isDark
+                  ? 'border-white/15 bg-[#1c2230]'
+                  : 'border-slate-300/80 bg-white'
+              } ${isModern ? 'rounded-full' : 'rounded'}`}
               role="group"
               aria-label="글자 크기 조절"
             >
@@ -534,18 +576,26 @@ export const Layout: React.FC<LayoutProps> = ({
                 aria-label="글자 크기 축소"
                 disabled={scaleIdx <= 0}
                 onClick={() => onChangeTextScale(SCALE_STEPS[Math.max(0, scaleIdx - 1)].value)}
-                className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent border-r border-slate-300/70"
+                className={`px-2 py-1 disabled:opacity-35 border-r ${
+                  isDark
+                    ? 'text-slate-200 hover:bg-white/10 border-white/10'
+                    : 'text-slate-700 hover:bg-slate-100 border-slate-300/70'
+                }`}
                 title="글자 작게 (Alt + -)"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
               <button
                 type="button"
                 onClick={() => onChangeTextScale(SCALE_STEPS[(scaleIdx + 1) % SCALE_STEPS.length].value)}
-                className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 hover:bg-slate-100 text-slate-800 whitespace-nowrap"
+                className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 whitespace-nowrap ${
+                  isDark
+                    ? 'text-slate-100 hover:bg-white/10'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
                 title="클릭하여 글자 크기 단계 순환 (Alt + +/- 확대·축소, Alt + 0 초기화)"
               >
-                <Type className="w-3.5 h-3.5 text-navy-900 shrink-0" />
+                <Type className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                 <span>
                   {currentScaleInfo.label} ({currentScaleInfo.pct})
                 </span>
@@ -557,22 +607,28 @@ export const Layout: React.FC<LayoutProps> = ({
                 onClick={() =>
                   onChangeTextScale(SCALE_STEPS[Math.min(SCALE_STEPS.length - 1, scaleIdx + 1)].value)
                 }
-                className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:hover:bg-transparent border-l border-slate-300/70"
+                className={`px-2 py-1 disabled:opacity-35 border-l ${
+                  isDark
+                    ? 'text-slate-200 hover:bg-white/10 border-white/10'
+                    : 'text-slate-700 hover:bg-slate-100 border-slate-300/70'
+                }`}
                 title="글자 크게 (Alt + +)"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             </div>
 
             <button
               type="button"
               onClick={() => window.print()}
-              className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border border-slate-300/80 bg-white/85 hover:bg-white text-slate-700 ${
-                isGlass ? 'rounded-full' : 'rounded'
-              }`}
+              className={`rl-press inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
+                isDark
+                  ? 'border-white/15 bg-[#1c2230] hover:bg-white/10 text-slate-200'
+                  : 'border-slate-300/80 bg-white hover:bg-slate-50 text-slate-700'
+              } ${isModern ? 'rounded-full' : 'rounded'}`}
               title="현재 화면 인쇄"
             >
-              <Printer className="w-3.5 h-3.5 text-navy-900" />
+              <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
               인쇄
             </button>
             <UpdateHeaderButton onFoundUpdate={setAvailableUpdate} />
@@ -584,8 +640,8 @@ export const Layout: React.FC<LayoutProps> = ({
         {/* Main Workspace Container */}
         <div
           className={`flex-1 max-w-[104rem] w-full mx-auto ${
-            isGlass
-              ? 'glass-shell glass-workspace rounded-[28px] p-4 lg:p-6'
+            isModern
+              ? 'glass-shell glass-workspace rounded-[22px] p-4 lg:p-6'
               : 'p-4 lg:p-5'
           }`}
         >

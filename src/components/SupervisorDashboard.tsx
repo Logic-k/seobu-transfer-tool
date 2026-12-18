@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   CalendarClock,
   CheckCircle2,
   ClipboardCopy,
@@ -10,8 +11,11 @@ import {
   FileWarning,
   Filter,
   FlaskConical,
+  Kanban,
+  List,
   RotateCcw,
   Search,
+  TrendingUp,
   Upload,
 } from 'lucide-react';
 import { REGULATION_ARTICLES } from '../data/regulations';
@@ -30,6 +34,13 @@ import {
   getLocalDateString,
   sanitizeReviewRecords,
 } from '../utils/recordValidator';
+import {
+  DonutProgressRing,
+  GradientAreaChart,
+  onSpotlightMouseMove,
+  SlidingSegmented,
+  StatusPieRing,
+} from './RenderLoopPrimitives';
 import { ConfirmDialogState } from './ToastBar';
 
 interface SupervisorDashboardProps {
@@ -63,12 +74,6 @@ const STATUS_BADGE: Record<SchoolReviewStatus, string> = {
   검토완료: 'bg-emerald-500/15 text-emerald-800 border-emerald-500/50',
 };
 
-const STATUS_DOT: Record<SchoolReviewStatus, string> = {
-  미제출: 'bg-slate-400',
-  검토대기: 'bg-sky-500',
-  보완요청: 'bg-rose-500',
-  검토완료: 'bg-emerald-500',
-};
 
 function useCountUp(target: number, durationMs = 500): number {
   const [val, setVal] = useState(target);
@@ -112,6 +117,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [selectedSchoolId, setSelectedSchoolId] = useState<string | null>(null);
   const [activeKpi, setActiveKpi] = useState<KpiCardKey>('completed');
+  const [chartMode, setChartMode] = useState<'area' | 'bar'>('area');
+  const [ledgerView, setLedgerView] = useState<'list' | 'kanban'>('list');
   const [showChartDone, setShowChartDone] = useState(true);
   const [showChartPending, setShowChartPending] = useState(true);
   const [chartHover, setChartHover] = useState<string | null>(null);
@@ -324,12 +331,21 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     <div className="space-y-4">
       {/* Top Bento Row: District Summary + 2x2 Interactive KPI + Stacked Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* 1. District Overview & Zone Wallets */}
-        <div className="xl:col-span-7 2xl:col-span-4 min-w-0 glass-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-slate-600">
-                {OFFICE_LABELS[office]} 관내 서류검토 진행률
+        {/* 1. District Overview & Donut Completion Ring */}
+        <div
+          onMouseMove={onSpotlightMouseMove}
+          style={{ animationDelay: '0ms' }}
+          className="xl:col-span-7 2xl:col-span-4 min-w-0 glass-card rl-ambient-header rl-spotlight rl-stagger rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-600">
+                  {OFFICE_LABELS[office]} 서류검토
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full glass-sub text-xs font-extrabold text-navy-900 shrink-0">
+                  {office} {zones.length}구역
+                </span>
               </div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-3xl font-extrabold tracking-tight text-navy-900 tabular-nums">
@@ -344,16 +360,19 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 <span className="opacity-75">· 보완 {animSupplement}교</span>
               </div>
             </div>
-            <span className="px-3 py-1 rounded-full glass-sub text-xs font-extrabold text-navy-900 shrink-0">
-              {office} {zones.length}구역
-            </span>
+            <DonutProgressRing
+              percent={animRate}
+              size={68}
+              strokeWidth={6}
+              label={`${OFFICE_LABELS[office]} 완료율 ${Math.round(animRate)}%`}
+            />
           </div>
 
           <div className="flex flex-wrap gap-2 no-print">
             <button
               type="button"
               onClick={onOpenAuditor}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white shadow-sm transition"
+              className="rl-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white shadow-sm"
             >
               <FileCheck2 className="w-3.5 h-3.5" />
               오류 자동검토
@@ -361,12 +380,12 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <button
               type="button"
               onClick={() => void handleExportJson()}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold glass-sub hover:bg-white text-slate-800"
+              className="rl-press inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold glass-sub hover:bg-white text-slate-800"
             >
               <Download className="w-3.5 h-3.5 text-navy-900" />
               전체 백업
             </button>
-            <label className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold glass-sub hover:bg-white text-slate-800 cursor-pointer">
+            <label className="rl-press inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold glass-sub hover:bg-white text-slate-800 cursor-pointer">
               <Upload className="w-3.5 h-3.5 text-navy-900" />
               불러오기
               <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
@@ -374,7 +393,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             <button
               type="button"
               onClick={handleLoadSample}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold bg-amber-50/90 border border-amber-300 hover:bg-amber-100 text-amber-900"
+              className="rl-press inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold bg-amber-50/90 border border-amber-300 hover:bg-amber-100 text-amber-900"
               title="가상 예시 데이터로 대시보드 체험하기"
             >
               <FlaskConical className="w-3.5 h-3.5" />
@@ -384,7 +403,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
               <button
                 type="button"
                 onClick={handleResetOffice}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold bg-rose-50/90 border border-rose-300 hover:bg-rose-100 text-rose-800"
+                className="rl-press inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-bold bg-rose-50/90 border border-rose-300 hover:bg-rose-100 text-rose-800"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 초기화
@@ -410,7 +429,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                     onClick={() =>
                       setZoneFilter((prev) => (prev === String(zs.zone) ? 'ALL' : String(zs.zone)))
                     }
-                    className={`glass-sub rounded-2xl p-2.5 text-left transition hover:scale-[1.02] ${
+                    className={`rl-press glass-sub rounded-2xl p-2.5 text-left hover:scale-[1.02] hover:-translate-y-0.5 ${
                       selected ? 'ring-2 ring-teal-600 bg-white/90' : ''
                     }`}
                   >
@@ -439,8 +458,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           <button
             type="button"
             aria-pressed={activeKpi === 'completed'}
+            onMouseMove={onSpotlightMouseMove}
+            style={{ animationDelay: '65ms' }}
             onClick={() => handleSelectKpiCard('completed', '검토완료')}
-            className={`rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] transition ${
+            className={`rl-stagger rl-spotlight rl-press rl-card-lift rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] ${
               activeKpi === 'completed'
                 ? 'kpi-active-glass'
                 : 'glass-card glass-card-hover'
@@ -490,8 +511,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           <button
             type="button"
             aria-pressed={activeKpi === 'waiting'}
+            onMouseMove={onSpotlightMouseMove}
+            style={{ animationDelay: '95ms' }}
             onClick={() => handleSelectKpiCard('waiting', '검토대기')}
-            className={`rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] transition ${
+            className={`rl-stagger rl-spotlight rl-press rl-card-lift rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] ${
               activeKpi === 'waiting'
                 ? 'kpi-active-glass'
                 : 'glass-card glass-card-hover'
@@ -534,8 +557,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           <button
             type="button"
             aria-pressed={activeKpi === 'supplement'}
+            onMouseMove={onSpotlightMouseMove}
+            style={{ animationDelay: '125ms' }}
             onClick={() => handleSelectKpiCard('supplement', '보완요청')}
-            className={`rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] transition ${
+            className={`rl-stagger rl-spotlight rl-press rl-card-lift rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] ${
               activeKpi === 'supplement'
                 ? 'kpi-active-glass'
                 : 'glass-card glass-card-hover'
@@ -578,8 +603,10 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           <button
             type="button"
             aria-pressed={activeKpi === 'errors'}
+            onMouseMove={onSpotlightMouseMove}
+            style={{ animationDelay: '155ms' }}
             onClick={() => handleSelectKpiCard('errors', 'ALL')}
-            className={`rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] transition ${
+            className={`rl-stagger rl-spotlight rl-press rl-card-lift rounded-3xl p-4 text-left flex flex-col justify-between min-h-[128px] ${
               activeKpi === 'errors'
                 ? 'kpi-active-glass'
                 : 'glass-card glass-card-hover'
@@ -620,132 +647,193 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </button>
         </div>
 
-        {/* 3. Hatched Stacked Column Chart */}
-        <div className="xl:col-span-12 2xl:col-span-4 min-w-0 glass-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-start justify-between gap-2">
+        {/* 3. Area / Stacked Column Chart */}
+        <div
+          onMouseMove={onSpotlightMouseMove}
+          style={{ animationDelay: '130ms' }}
+          className="xl:col-span-12 2xl:col-span-4 min-w-0 glass-card rl-spotlight rl-stagger rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-extrabold text-navy-900">구역 · 급지별 현황</h2>
-              <p className="text-[11px] text-slate-600 mt-0.5">범례 클릭 시 막대 계열 전환</p>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                {chartMode === 'area' ? '포인트 호버 시 완료율 상세' : '범례 클릭 시 막대 계열 전환'}
+              </p>
             </div>
-            <div className="flex items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setShowChartDone((v) => !v)}
-                className={`inline-flex items-center gap-1 font-bold ${
-                  showChartDone ? '' : 'line-through opacity-45'
-                }`}
-              >
-                <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
-                <span>완료</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowChartPending((v) => !v)}
-                className={`inline-flex items-center gap-1 font-bold ${
-                  showChartPending ? '' : 'line-through opacity-45'
-                }`}
-              >
-                <span className="w-2.5 h-2.5 rounded-full bg-navy-900" />
-                <span>미완료</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <SlidingSegmented
+                ariaLabel="차트 형식 전환"
+                value={chartMode}
+                onChange={setChartMode}
+                buttonClassName="px-2 py-0.5 text-[11px] font-bold"
+                darkTextClass="text-slate-600 hover:text-slate-900"
+                options={[
+                  {
+                    id: 'area',
+                    label: (
+                      <>
+                        <TrendingUp className="w-3 h-3" strokeWidth={1.75} />
+                        영역 추이
+                      </>
+                    ),
+                  },
+                  {
+                    id: 'bar',
+                    label: (
+                      <>
+                        <BarChart3 className="w-3 h-3" strokeWidth={1.75} />
+                        막대
+                      </>
+                    ),
+                  },
+                ]}
+              />
+              {chartMode === 'bar' && (
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowChartDone((v) => !v)}
+                    className={`inline-flex items-center gap-1 font-bold ${
+                      showChartDone ? '' : 'line-through opacity-45'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
+                    <span>완료</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowChartPending((v) => !v)}
+                    className={`inline-flex items-center gap-1 font-bold ${
+                      showChartPending ? '' : 'line-through opacity-45'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full bg-navy-900" />
+                    <span>미완료</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="relative pt-1">
-            <svg
-              viewBox="0 0 360 178"
-              className="w-full h-40 overflow-visible"
-              role="img"
-              aria-label="구역 및 급지별 서류검토 막대 그래프"
-            >
-              <defs>
-                <pattern
-                  id="dashTealHatch"
-                  width="8"
-                  height="8"
-                  patternTransform="rotate(45 0 0)"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <rect width="8" height="8" fill="#0d9488" />
-                  <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.34)" strokeWidth="3" />
-                </pattern>
-              </defs>
-              <g stroke="rgba(100,116,139,0.22)" strokeDasharray="3 3" strokeWidth="1">
-                <line x1="26" y1="16" x2="352" y2="16" />
-                <line x1="26" y1="60" x2="352" y2="60" />
-                <line x1="26" y1="104" x2="352" y2="104" />
-                <line x1="26" y1="146" x2="352" y2="146" />
-              </g>
-              <g fill="#64748b" fontSize="11" textAnchor="end">
-                <text x="20" y="20">{chartSeries.maxTotal}</text>
-                <text x="20" y="64">{Math.round((chartSeries.maxTotal * 2) / 3)}</text>
-                <text x="20" y="108">{Math.round(chartSeries.maxTotal / 3)}</text>
-                <text x="20" y="150">0</text>
-              </g>
-              {chartSeries.bars.map((b, idx) => {
-                const slot = 316 / chartSeries.bars.length;
-                const x = 32 + idx * slot + (slot - 22) / 2;
-                const w = 22;
-                const bottom = 146;
-                const maxH = 124;
-                const pH = showChartPending ? (b.pending / chartSeries.maxTotal) * maxH : 0;
-                const dH = showChartDone ? (b.done / chartSeries.maxTotal) * maxH : 0;
-                const gap = pH > 0 && dH > 0 ? 3 : 0;
-                return (
-                  <g
-                    key={b.label}
-                    className="cursor-pointer"
-                    onMouseEnter={() =>
-                      setChartHover(`${b.label}: 완료 ${b.done}교 · 미완료 ${b.pending}교`)
-                    }
-                    onMouseLeave={() => setChartHover(null)}
+          {chartMode === 'area' ? (
+            <GradientAreaChart
+              points={chartSeries.bars.map((b) => ({
+                label: b.label,
+                done: b.done,
+                pending: b.pending,
+                pct:
+                  b.done + b.pending > 0
+                    ? Math.round((b.done / (b.done + b.pending)) * 100)
+                    : 0,
+              }))}
+            />
+          ) : (
+            <div className="relative pt-1">
+              <svg
+                viewBox="0 0 360 178"
+                className="w-full h-40 overflow-visible"
+                role="img"
+                aria-label="구역 및 급지별 서류검토 막대 그래프"
+              >
+                <defs>
+                  <pattern
+                    id="dashTealHatch"
+                    width="8"
+                    height="8"
+                    patternTransform="rotate(45 0 0)"
+                    patternUnits="userSpaceOnUse"
                   >
-                    {pH > 0 && (
-                      <rect
-                        x={x}
-                        y={bottom - pH}
-                        width={w}
-                        height={pH}
-                        rx="5"
-                        fill="#1b365d"
-                      />
-                    )}
-                    {dH > 0 && (
-                      <rect
-                        x={x}
-                        y={bottom - pH - gap - dH}
-                        width={w}
-                        height={dH}
-                        rx="5"
-                        fill="url(#dashTealHatch)"
-                      />
-                    )}
-                    <text
-                      x={x + w / 2}
-                      y="167"
-                      textAnchor="middle"
-                      fontSize="11"
-                      fontWeight="700"
-                      fill="#334155"
-                    >
-                      {b.label}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-            {chartHover && (
-              <div className="absolute top-0 right-1 px-2.5 py-1 rounded-full glass-card text-xs font-bold text-navy-900 shadow-sm pointer-events-none">
-                {chartHover}
-              </div>
-            )}
-          </div>
+                    <rect width="8" height="8" fill="#0d9488" />
+                    <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,0.34)" strokeWidth="3" />
+                  </pattern>
+                </defs>
+                <g stroke="rgba(100,116,139,0.22)" strokeDasharray="3 3" strokeWidth="1">
+                  <line x1="26" y1="16" x2="352" y2="16" />
+                  <line x1="26" y1="60" x2="352" y2="60" />
+                  <line x1="26" y1="104" x2="352" y2="104" />
+                  <line x1="26" y1="146" x2="352" y2="146" />
+                </g>
+                <g fill="#64748b" fontSize="11" textAnchor="end">
+                  <text x="20" y="20">{chartSeries.maxTotal}</text>
+                  <text x="20" y="64">{Math.round((chartSeries.maxTotal * 2) / 3)}</text>
+                  <text x="20" y="108">{Math.round(chartSeries.maxTotal / 3)}</text>
+                  <text x="20" y="150">0</text>
+                </g>
+                <g key={`bars-${office}-${kpi.completed}-${showChartPending}-${showChartDone}`}>
+                  {chartSeries.bars.map((b, idx) => {
+                    const slot = 316 / chartSeries.bars.length;
+                    const x = 32 + idx * slot + (slot - 22) / 2;
+                    const w = 22;
+                    const bottom = 146;
+                    const maxH = 124;
+                    const pH = showChartPending ? (b.pending / chartSeries.maxTotal) * maxH : 0;
+                    const dH = showChartDone ? (b.done / chartSeries.maxTotal) * maxH : 0;
+                    const gap = pH > 0 && dH > 0 ? 3 : 0;
+                    return (
+                      <g
+                        key={b.label}
+                        className="cursor-pointer"
+                        onMouseEnter={() =>
+                          setChartHover(`${b.label}: 완료 ${b.done}교 · 미완료 ${b.pending}교`)
+                        }
+                        onMouseLeave={() => setChartHover(null)}
+                      >
+                        {pH > 0 && (
+                          <rect
+                            x={x}
+                            y={bottom - pH}
+                            width={w}
+                            height={pH}
+                            rx="5"
+                            fill="#1b365d"
+                            className="rl-bar-grow"
+                            style={{ animationDelay: `${idx * 45}ms` }}
+                          />
+                        )}
+                        {dH > 0 && (
+                          <rect
+                            x={x}
+                            y={bottom - pH - gap - dH}
+                            width={w}
+                            height={dH}
+                            rx="5"
+                            fill="url(#dashTealHatch)"
+                            className="rl-bar-grow"
+                            style={{ animationDelay: `${idx * 45 + 60}ms` }}
+                          />
+                        )}
+                        <text
+                          x={x + w / 2}
+                          y="167"
+                          textAnchor="middle"
+                          fontSize="11"
+                          fontWeight="700"
+                          fill="var(--rl-chart-label, #334155)"
+                        >
+                          {b.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
+              </svg>
+              {chartHover && (
+                <div className="absolute top-0 right-1 px-2.5 py-1 rounded-full glass-card text-xs font-bold text-navy-900 shadow-sm pointer-events-none">
+                  {chartHover}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Middle Strip: Progress Bar + 2 Flippable 3D Key Rule Cards */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-5 min-w-0 glass-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+        <div
+          onMouseMove={onSpotlightMouseMove}
+          style={{ animationDelay: '170ms' }}
+          className="xl:col-span-5 min-w-0 glass-card rl-spotlight rl-stagger rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3"
+        >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-teal-700" />
@@ -757,7 +845,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
           <div className="w-full h-3.5 rounded-full hatch-track overflow-hidden p-0.5 border border-white/80">
             <div
-              className="h-full rounded-full transition-all duration-500"
+              className="h-full rounded-full transition-all duration-500 rl-shimmer-bar"
               style={{
                 width: `${kpi.rate}%`,
                 background: 'linear-gradient(90deg, #0d9488 0%, #0f766e 100%)',
@@ -774,7 +862,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
         </div>
 
-        <div className="xl:col-span-7 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-3 no-print">
+        <div style={{ animationDelay: '210ms' }} className="xl:col-span-7 min-w-0 rl-stagger grid grid-cols-1 sm:grid-cols-2 gap-3 no-print">
           {/* 3D Flip Card 1: Envelope & Seal Rules */}
           <div className="flip-scene min-w-0">
             <div
@@ -837,7 +925,11 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                 </div>
                 <div>
                   <div className="text-sm font-extrabold">상향 종전급지 · 하향 1년 예고</div>
-                  <div className="text-xs text-emerald-100 mt-0.5">부민(나→가), 온샘(나→가), 구포·부암(다→나)</div>
+                  <div className="text-xs text-emerald-100 mt-0.5 leading-relaxed">
+                    <span className="whitespace-nowrap">부민(나→가)</span>,{' '}
+                    <span className="whitespace-nowrap">온샘(나→가)</span>,{' '}
+                    <span className="whitespace-nowrap">구포·부암(다→나)</span>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-50">
                   <span>상향 전 전입자 종전 급지 보호</span>
@@ -857,10 +949,15 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
         </div>
       </div>
 
-      {/* Main Split View: School Ledger + Detail Inspector */}
+      {/* Main Ledger: Table+Inspector Split OR Dealwell 4-Column Kanban Pipeline */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Left: School List */}
-        <div className="xl:col-span-7 min-w-0 glass-card rounded-3xl overflow-hidden flex flex-col">
+        {/* Left / Top: School List or Kanban */}
+        <div
+          style={{ animationDelay: '250ms' }}
+          className={`${
+            ledgerView === 'kanban' ? 'xl:col-span-12' : 'xl:col-span-7'
+          } min-w-0 glass-card rl-stagger rounded-3xl overflow-hidden flex flex-col`}
+        >
           <div className="px-4 py-3.5 border-b border-slate-300/50 bg-white/40 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-extrabold text-navy-900">
@@ -872,21 +969,50 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                   : '실무사 모드: 사송·NEIS 서류 1차 사전검토 및 특이사항 기록 후 장학사 보고'}
               </p>
             </div>
-            {(zoneFilter !== 'ALL' || gradeFilter !== 'ALL' || statusFilter !== 'ALL' || search) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setZoneFilter('ALL');
-                  setGradeFilter('ALL');
-                  setStatusFilter('ALL');
-                  setActiveKpi('completed');
-                }}
-                className="px-2.5 py-1 text-xs font-bold rounded-full glass-sub hover:bg-white text-navy-900"
-              >
-                필터 초기화
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 no-print">
+              <SlidingSegmented
+                ariaLabel="대장 보기 방식"
+                value={ledgerView}
+                onChange={setLedgerView}
+                buttonClassName="px-2.5 py-1 text-xs font-bold"
+                darkTextClass="text-slate-600 hover:text-slate-900"
+                options={[
+                  {
+                    id: 'list',
+                    label: (
+                      <>
+                        <List className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        목록·상세
+                      </>
+                    ),
+                  },
+                  {
+                    id: 'kanban',
+                    label: (
+                      <>
+                        <Kanban className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        칸반 보드
+                      </>
+                    ),
+                  },
+                ]}
+              />
+              {(zoneFilter !== 'ALL' || gradeFilter !== 'ALL' || statusFilter !== 'ALL' || search) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setZoneFilter('ALL');
+                    setGradeFilter('ALL');
+                    setStatusFilter('ALL');
+                    setActiveKpi('completed');
+                  }}
+                  className="rl-press px-2.5 py-1 text-xs font-bold rounded-full glass-sub hover:bg-white text-navy-900"
+                >
+                  필터 초기화
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Search & Filter Bar */}
@@ -943,77 +1069,188 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
             </select>
           </div>
 
-          <div className="overflow-auto max-h-[540px]">
-            <table className="gov-table text-[13px]">
-              <thead className="sticky top-0 z-10">
-                <tr>
-                  <th className="py-2.5 px-3 text-left">학교명</th>
-                  <th className="py-2.5 px-2 text-center">구역</th>
-                  <th className="py-2.5 px-2 text-center">급지</th>
-                  <th className="py-2.5 px-2 text-center">체크</th>
-                  <th className="py-2.5 px-2 text-center">오류</th>
-                  <th className="py-2.5 px-2 text-center">검토상태</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredRows.map(({ school, rec }) => {
-                  const checkedCount = Object.values(rec.checklist ?? DEFAULT_CHECKLIST).filter(Boolean).length;
-                  const isSelected = selectedEntry?.school.id === school.id;
+          <div key={ledgerView} className="rl-view-swap">
+            {ledgerView === 'kanban' ? (
+              <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              {(['미제출', '검토대기', '보완요청', '검토완료'] as SchoolReviewStatus[]).map(
+                (colStatus) => {
+                  const colItems = filteredRows.filter((r) => r.rec.status === colStatus);
+                  const canMoveNext =
+                    colStatus === '미제출'
+                      ? ('검토대기' as SchoolReviewStatus)
+                      : colStatus === '검토대기'
+                      ? userMode === 'supervisor'
+                        ? ('검토완료' as SchoolReviewStatus)
+                        : ('보완요청' as SchoolReviewStatus)
+                      : colStatus === '보완요청'
+                      ? ('검토대기' as SchoolReviewStatus)
+                      : null;
+
                   return (
-                    <tr
-                      key={school.id}
-                      onClick={() => setSelectedSchoolId(school.id)}
-                      className={`cursor-pointer transition ${isSelected ? '!bg-teal-50/90' : ''}`}
+                    <div
+                      key={colStatus}
+                      className="rounded-2xl glass-sub p-2.5 flex flex-col gap-2 min-h-[260px]"
                     >
-                      <td className="py-2 px-3 font-bold text-slate-900">
-                        <div>{school.name}</div>
-                        {(school.adjusted2027 || school.notice2028) && (
-                          <div className="text-[11px] font-semibold text-amber-800">
-                            {school.adjusted2027 ?? school.notice2028}
+                      <div className="flex items-center justify-between px-1.5 py-1 border-b border-slate-200/70">
+                        <div className="flex items-center gap-1.5">
+                          <StatusPieRing status={colStatus} size={16} />
+                          <span className="text-xs font-extrabold text-navy-900">
+                            {colStatus}
+                          </span>
+                        </div>
+                        <span className="text-xs font-extrabold tabular-nums px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
+                          {colItems.length}교
+                        </span>
+                      </div>
+
+                      <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+                        {colItems.slice(0, 18).map(({ school, rec }, idx) => {
+                          const checkedCount = Object.values(
+                            rec.checklist ?? DEFAULT_CHECKLIST
+                          ).filter(Boolean).length;
+                          const isSelected = selectedEntry?.school.id === school.id;
+                          return (
+                            <div
+                              key={school.id}
+                              style={{ animationDelay: `${Math.min(idx, 8) * 28}ms` }}
+                              onClick={() => setSelectedSchoolId(school.id)}
+                              className={`rl-kanban-${colStatus} rl-stagger rl-card-lift rl-press rounded-xl border p-2.5 space-y-1.5 cursor-pointer ${
+                                isSelected ? 'ring-2 ring-teal-500 shadow-sm' : 'hover:shadow-sm'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-extrabold text-navy-900 break-keep">
+                                  {school.name}
+                                </span>
+                                <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                                  {school.zone}구역·{school.grade}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
+                                <span>서류 {checkedCount}/7</span>
+                                {rec.errorCount > 0 && (
+                                  <span className="text-rose-700 font-bold">
+                                    오류 {rec.errorCount}건
+                                  </span>
+                                )}
+                              </div>
+                              {rec.supplementReason && (
+                                <p className="text-[11px] text-rose-800 line-clamp-1">
+                                  {rec.supplementReason}
+                                </p>
+                              )}
+                              {canMoveNext && (
+                                <div className="pt-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onUpdateRecord(school.id, { status: canMoveNext });
+                                    }}
+                                    className="rl-press text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-300 hover:border-teal-500 text-navy-900"
+                                  >
+                                    → {canMoveNext}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {colItems.length > 18 && (
+                          <div className="text-center text-[11px] text-slate-600 py-1">
+                            +{colItems.length - 18}교 (목록 보기에서 전체 확인)
                           </div>
                         )}
-                      </td>
-                      <td className="py-2 px-2 text-center tabular-nums">{school.zone}구역</td>
-                      <td className="py-2 px-2 text-center font-bold">{school.grade}</td>
-                      <td className="py-2 px-2 text-center font-mono tabular-nums">{checkedCount}/7</td>
-                      <td className="py-2 px-2 text-center tabular-nums">
-                        {rec.errorCount > 0 ? (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-xs">
-                            <AlertTriangle className="w-3 h-3" />
-                            {rec.errorCount}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500">0</span>
+                        {colItems.length === 0 && (
+                          <div className="text-center text-xs text-slate-500 py-8">
+                            해당 학교 없음
+                          </div>
                         )}
-                      </td>
-                      <td className="py-2 px-2 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[rec.status]}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[rec.status]}`} />
-                          {rec.status}
-                        </span>
+                      </div>
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          ) : (
+            <div className="overflow-auto max-h-[540px]">
+              <table className="gov-table text-[13px]">
+                <thead className="sticky top-0 z-10">
+                  <tr>
+                    <th className="py-2.5 px-3 text-left">학교명</th>
+                    <th className="py-2.5 px-2 text-center">구역</th>
+                    <th className="py-2.5 px-2 text-center">급지</th>
+                    <th className="py-2.5 px-2 text-center">체크</th>
+                    <th className="py-2.5 px-2 text-center">오류</th>
+                    <th className="py-2.5 px-2 text-center">검토상태</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRows.map(({ school, rec }) => {
+                    const checkedCount = Object.values(rec.checklist ?? DEFAULT_CHECKLIST).filter(Boolean).length;
+                    const isSelected = selectedEntry?.school.id === school.id;
+                    return (
+                      <tr
+                        key={school.id}
+                        onClick={() => setSelectedSchoolId(school.id)}
+                        className={`cursor-pointer transition ${isSelected ? 'gov-row-selected' : ''}`}
+                      >
+                        <td className="py-2 px-3 font-bold text-slate-900">
+                          <div>{school.name}</div>
+                          {(school.adjusted2027 || school.notice2028) && (
+                            <div className="text-[11px] font-semibold text-amber-800">
+                              {school.adjusted2027 ?? school.notice2028}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-center tabular-nums">{school.zone}구역</td>
+                        <td className="py-2 px-2 text-center font-bold">{school.grade}</td>
+                        <td className="py-2 px-2 text-center font-mono tabular-nums">{checkedCount}/7</td>
+                        <td className="py-2 px-2 text-center tabular-nums">
+                          {rec.errorCount > 0 ? (
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-xs">
+                              <AlertTriangle className="w-3 h-3" />
+                              {rec.errorCount}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">0</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[rec.status]}`}
+                          >
+                            <StatusPieRing status={rec.status} size={14} />
+                            {rec.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredRows.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-500">
+                        <Filter className="w-5 h-5 mx-auto mb-1 opacity-50" />
+                        조건에 해당하는 학교가 없습니다.
                       </td>
                     </tr>
-                  );
-                })}
-                {filteredRows.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
-                      <Filter className="w-5 h-5 mx-auto mb-1 opacity-50" />
-                      조건에 해당하는 학교가 없습니다.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            )}
           </div>
         </div>
 
-        {/* Right: School Detail Inspector */}
-        <div className="xl:col-span-5 min-w-0 glass-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between space-y-3">
+        {/* Right / Bottom: School Detail Inspector */}
+        <div
+          style={{ animationDelay: '280ms' }}
+          className={`${
+            ledgerView === 'kanban' ? 'xl:col-span-12' : 'xl:col-span-5'
+          } min-w-0 glass-card rl-stagger rounded-3xl p-4 sm:p-5 overflow-hidden flex flex-col`}
+        >
           {selectedEntry ? (
-            <>
+            <div key={selectedEntry.school.id} className="rl-inspector-swap flex flex-col justify-between space-y-3 flex-1">
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-300/60">
                   <div>
@@ -1197,7 +1434,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                         onUpdateRecord(selectedEntry.school.id, { status: '검토완료' });
                         onNotify('success', `${selectedEntry.school.name} 서류가 [검토완료]로 확정되었습니다.`);
                       }}
-                      className="px-3.5 py-1.5 text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white rounded-full shadow-sm"
+                      className="rl-press px-3.5 py-1.5 text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white rounded-full shadow-sm"
                     >
                       검토완료 확정
                     </button>
@@ -1205,14 +1442,14 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopySupplementNotice(selectedEntry.rec)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white rounded-full shadow-sm"
+                    className="rl-press inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white rounded-full shadow-sm"
                   >
                     <ClipboardCopy className="w-3.5 h-3.5" />
                     보완요청서 복사
                   </button>
                 </div>
               </div>
-            </>
+            </div>
           ) : null}
         </div>
       </div>

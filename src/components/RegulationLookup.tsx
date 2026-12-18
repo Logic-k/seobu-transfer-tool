@@ -554,7 +554,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                     return (
                       <tr
                         key={row.totalCount}
-                        className={isRowTarget ? '!bg-blue-100/80' : 'even:bg-slate-50 hover:bg-blue-50'}
+                        className={isRowTarget ? 'gov-row-highlight' : ''}
                       >
                         <td className="py-1.5 px-2 border border-slate-300 font-bold bg-[#e9eff6] text-navy-900">
                           {row.totalCount}

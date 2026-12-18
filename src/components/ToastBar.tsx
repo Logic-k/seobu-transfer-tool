@@ -14,7 +14,7 @@ export const ToastStack: React.FC<{
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`border px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md flex items-start justify-between gap-3 text-[13px] ${
+          className={`rl-toast-in relative overflow-hidden border px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md flex items-start justify-between gap-3 text-[13px] ${
             t.type === 'error'
               ? 'bg-rose-50/95 border-rose-400 text-rose-900'
               : t.type === 'success'
@@ -22,6 +22,16 @@ export const ToastStack: React.FC<{
               : 'bg-white/90 border-white text-slate-800'
           }`}
         >
+          <span
+            aria-hidden="true"
+            className={`rl-toast-bar absolute bottom-0 left-0 right-0 h-0.5 ${
+              t.type === 'error'
+                ? 'bg-rose-500'
+                : t.type === 'success'
+                ? 'bg-emerald-500'
+                : 'bg-teal-500'
+            }`}
+          />
           <div className="flex items-start gap-2 min-w-0">
             {t.type === 'error' ? (
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -83,12 +93,12 @@ export const ConfirmModal: React.FC<{
   if (!state) return null;
 
   return (
-    <div className="fixed inset-0 z-50 modal-glass-backdrop flex items-center justify-center p-4 no-print">
+    <div className="fixed inset-0 z-50 modal-glass-backdrop rl-backdrop-in flex items-center justify-center p-4 no-print">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
-        className="glass-shell rounded-3xl overflow-hidden shadow-2xl max-w-md w-full"
+        className="glass-shell rl-modal-pop rounded-3xl overflow-hidden shadow-2xl max-w-md w-full"
         style={{ background: 'var(--glass-card-strong)' }}
       >
         <div className="bg-navy-900 text-white px-5 py-3 flex items-center justify-between">
@@ -111,7 +121,7 @@ export const ConfirmModal: React.FC<{
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-full hover:bg-slate-50 text-slate-700"
+            className="rl-press px-3.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-full hover:bg-slate-50 text-slate-700"
           >
             취소
           </button>
@@ -121,7 +131,7 @@ export const ConfirmModal: React.FC<{
               state.onConfirm();
               onClose();
             }}
-            className="px-4 py-1.5 text-xs font-bold bg-rose-700 hover:bg-rose-800 text-white rounded-full"
+            className="rl-press px-4 py-1.5 text-xs font-bold bg-rose-700 hover:bg-rose-800 text-white rounded-full"
           >
             {state.confirmLabel ?? '확인'}
           </button>
