@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   ClipboardCopy,
@@ -13,6 +14,7 @@ import {
   FlaskConical,
   Kanban,
   List,
+  Maximize2,
   RotateCcw,
   Search,
   TrendingUp,
@@ -41,6 +43,7 @@ import {
   SlidingSegmented,
   StatusPieRing,
 } from './RenderLoopPrimitives';
+import { FocusDetailSheet } from './FocusDetailSheet';
 import { ConfirmDialogState } from './ToastBar';
 
 interface SupervisorDashboardProps {
@@ -124,6 +127,7 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
   const [chartHover, setChartHover] = useState<string | null>(null);
   const [flipCard1, setFlipCard1] = useState(false);
   const [flipCard2, setFlipCard2] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
 
   useEffect(() => {
     setZoneFilter('ALL');
@@ -224,6 +228,18 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
     const targetId = selectedSchoolId ?? filteredRows[0]?.school.id;
     return mergedRows.find((r) => r.school.id === targetId) ?? null;
   }, [selectedSchoolId, filteredRows, mergedRows]);
+
+  const selectedIdx = useMemo(() => {
+    if (!selectedEntry) return -1;
+    return filteredRows.findIndex((r) => r.school.id === selectedEntry.school.id);
+  }, [filteredRows, selectedEntry]);
+
+  const handleStepFocus = (delta: -1 | 1) => {
+    if (selectedIdx < 0) return;
+    const nextIdx = selectedIdx + delta;
+    if (nextIdx < 0 || nextIdx >= filteredRows.length) return;
+    setSelectedSchoolId(filteredRows[nextIdx].school.id);
+  };
 
   const handleToggleChecklist = (rec: SchoolReviewRecord, key: keyof SchoolChecklistState) => {
     const baseChecklist = rec.checklist ?? DEFAULT_CHECKLIST;
@@ -369,6 +385,16 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </div>
 
           <div className="flex flex-wrap gap-2 no-print">
+            <button
+              type="button"
+              onClick={() => setFocusOpen(true)}
+              disabled={!selectedEntry}
+              className="rl-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-extrabold bg-teal-700 hover:bg-teal-800 text-white shadow-sm disabled:opacity-45"
+              title="학교를 한 곳씩 큰 글씨 화면으로 차분히 검토합니다"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              학교 하나씩 자세히 검토
+            </button>
             <button
               type="button"
               onClick={onOpenAuditor}
@@ -1139,8 +1165,19 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                                   {rec.supplementReason}
                                 </p>
                               )}
-                              {canMoveNext && (
-                                <div className="pt-1 flex justify-end">
+                              <div className="pt-1 flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedSchoolId(school.id);
+                                    setFocusOpen(true);
+                                  }}
+                                  className="rl-press text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-300 hover:border-teal-600 text-teal-800"
+                                >
+                                  자세히
+                                </button>
+                                {canMoveNext && (
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -1151,8 +1188,8 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                                   >
                                     → {canMoveNext}
                                   </button>
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
                           );
                         })}
@@ -1217,12 +1254,26 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                           )}
                         </td>
                         <td className="py-2 px-2 text-center">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[rec.status]}`}
-                          >
-                            <StatusPieRing status={rec.status} size={14} />
-                            {rec.status}
-                          </span>
+                          <div className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[rec.status]}`}
+                            >
+                              <StatusPieRing status={rec.status} size={14} />
+                              {rec.status}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedSchoolId(school.id);
+                                setFocusOpen(true);
+                              }}
+                              className="rl-press px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border border-slate-300 text-teal-800 hover:border-teal-600 no-print"
+                              title={`${school.name} 크게 자세히 검토`}
+                            >
+                              자세히
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1271,23 +1322,34 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
                       </p>
                     )}
                   </div>
-                  <select
-                    aria-label={`${selectedEntry.school.name} 검토 상태`}
-                    value={selectedEntry.rec.status}
-                    onChange={(e) =>
-                      onUpdateRecord(selectedEntry.school.id, {
-                        status: e.target.value as SchoolReviewStatus,
-                      })
-                    }
-                    className={`text-xs font-bold px-2.5 py-1.5 rounded-full border ${STATUS_BADGE[selectedEntry.rec.status]}`}
-                  >
-                    <option value="미제출">미제출</option>
-                    <option value="검토대기">검토대기</option>
-                    <option value="보완요청">보완요청</option>
-                    <option value="검토완료" disabled={userMode !== 'supervisor'}>
-                      검토완료 {userMode !== 'supervisor' ? '(장학사 전용)' : ''}
-                    </option>
-                  </select>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setFocusOpen(true)}
+                      className="rl-press inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold bg-white border border-slate-300 text-teal-800 hover:border-teal-600 no-print"
+                      title="큰 글씨 집중 화면으로 보기"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      크게 보기
+                    </button>
+                    <select
+                      aria-label={`${selectedEntry.school.name} 검토 상태`}
+                      value={selectedEntry.rec.status}
+                      onChange={(e) =>
+                        onUpdateRecord(selectedEntry.school.id, {
+                          status: e.target.value as SchoolReviewStatus,
+                        })
+                      }
+                      className={`text-xs font-bold px-2.5 py-1.5 rounded-full border ${STATUS_BADGE[selectedEntry.rec.status]}`}
+                    >
+                      <option value="미제출">미제출</option>
+                      <option value="검토대기">검토대기</option>
+                      <option value="보완요청">보완요청</option>
+                      <option value="검토완료" disabled={userMode !== 'supervisor'}>
+                        검토완료 {userMode !== 'supervisor' ? '(장학사 전용)' : ''}
+                      </option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
@@ -1484,6 +1546,242 @@ export const SupervisorDashboard: React.FC<SupervisorDashboardProps> = ({
           </table>
         </div>
       </div>
+      {selectedEntry && (
+        <FocusDetailSheet
+          open={focusOpen}
+          onClose={() => setFocusOpen(false)}
+          itemKey={selectedEntry.school.id}
+          title={selectedEntry.school.name}
+          subtitle={
+            selectedEntry.school.note
+              ? `${OFFICE_LABELS[office]} · ${selectedEntry.school.note}`
+              : `${OFFICE_LABELS[office]} · 서류 7종 상세 검토`
+          }
+          currentIndex={selectedIdx >= 0 ? selectedIdx : 0}
+          totalCount={filteredRows.length}
+          onPrev={selectedIdx > 0 ? () => handleStepFocus(-1) : undefined}
+          onNext={
+            selectedIdx >= 0 && selectedIdx < filteredRows.length - 1
+              ? () => handleStepFocus(1)
+              : undefined
+          }
+          prevLabel="이전 학교"
+          nextLabel="다음 학교"
+          badge={
+            <>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-navy-900 text-white font-bold">
+                {selectedEntry.school.zone}구역 · {selectedEntry.school.grade}급지
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${STATUS_BADGE[selectedEntry.rec.status]}`}
+              >
+                <StatusPieRing status={selectedEntry.rec.status} size={14} />
+                {selectedEntry.rec.status}
+              </span>
+            </>
+          }
+          footerActions={
+            <>
+              {userMode === 'supervisor' && selectedEntry.rec.status !== '검토완료' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateRecord(selectedEntry.school.id, { status: '검토완료' });
+                    onNotify('success', `${selectedEntry.school.name} 서류가 [검토완료]로 확정되었습니다.`);
+                  }}
+                  className="rl-press px-4 py-2 text-xs sm:text-sm font-bold bg-emerald-700 hover:bg-emerald-800 text-white rounded-full shadow-sm"
+                >
+                  검토완료 확정
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopySupplementNotice(selectedEntry.rec)}
+                className="rl-press inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold bg-navy-900 hover:bg-navy-800 text-white rounded-full shadow-sm"
+              >
+                <ClipboardCopy className="w-4 h-4" />
+                보완요청서 복사
+              </button>
+            </>
+          }
+        >
+          {(selectedEntry.school.adjusted2027 || selectedEntry.school.notice2028) && (
+            <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 text-amber-950 font-bold korean-prose">
+              {selectedEntry.school.adjusted2027 && (
+                <div>• 2027학년도 급지 조정: {selectedEntry.school.adjusted2027} (세부기준 제7조제2항 종전급지 확인)</div>
+              )}
+              {selectedEntry.school.notice2028 && (
+                <div>• 2028학년도 하향 예고: {selectedEntry.school.notice2028}</div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+            <div>
+              <label className="text-xs font-bold text-slate-600 block mb-1">검토 상태</label>
+              <select
+                aria-label={`${selectedEntry.school.name} 상세 검토 상태`}
+                value={selectedEntry.rec.status}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, {
+                    status: e.target.value as SchoolReviewStatus,
+                  })
+                }
+                className="w-full px-3 py-2 text-sm font-bold border border-slate-300 rounded-xl"
+              >
+                <option value="미제출">미제출</option>
+                <option value="검토대기">검토대기</option>
+                <option value="보완요청">보완요청</option>
+                <option value="검토완료" disabled={userMode !== 'supervisor'}>
+                  검토완료 {userMode !== 'supervisor' ? '(장학사 전용)' : ''}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-600 block mb-1">전보대상(명)</label>
+              <input
+                type="number"
+                min={0}
+                value={selectedEntry.rec.applicantCount}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, {
+                    applicantCount: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl tabular-nums font-bold"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-rose-700 block mb-1">오류 건수</label>
+              <input
+                type="number"
+                min={0}
+                value={selectedEntry.rec.errorCount}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, {
+                    errorCount: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-rose-300 rounded-xl text-rose-700 font-bold tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-amber-700 block mb-1">경고 건수</label>
+              <input
+                type="number"
+                min={0}
+                value={selectedEntry.rec.warningCount}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, {
+                    warningCount: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-amber-300 rounded-xl text-amber-800 font-bold tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {(() => {
+              const doneCnt = Object.values(
+                selectedEntry.rec.checklist ?? DEFAULT_CHECKLIST
+              ).filter(Boolean).length;
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-extrabold text-navy-900">
+                      제출 서류 7종 점검표 (서류작성요령 p.6)
+                    </h3>
+                    <span className="text-xs font-extrabold tabular-nums px-2.5 py-0.5 rounded-full bg-teal-600/15 text-teal-800">
+                      {doneCnt} / 7 완료
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full hatch-track overflow-hidden">
+                    <div
+                      className="h-full bg-teal-600 transition-[width] duration-300"
+                      style={{ width: `${(doneCnt / 7) * 100}%` }}
+                    />
+                  </div>
+                </>
+              );
+            })()}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+              {CHECKLIST_LABELS.map((item) => {
+                const checked = Boolean(selectedEntry.rec.checklist?.[item.key]);
+                return (
+                  <label
+                    key={item.key}
+                    className="flex items-center gap-3.5 px-4 py-3 hover:bg-white/70 cursor-pointer transition"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => handleToggleChecklist(selectedEntry.rec, item.key)}
+                      className="w-5 h-5 accent-teal-700 rounded shrink-0"
+                    />
+                    <span
+                      className={`korean-prose ${
+                        checked ? 'line-through text-slate-500' : 'text-navy-900 font-semibold'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label className="font-bold text-navy-900">보완 요청 사유 (비식별 코드 기준)</label>
+                <select
+                  aria-label="상세 검토 근거조항 삽입"
+                  value=""
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    const prev = selectedEntry.rec.supplementReason;
+                    onUpdateRecord(selectedEntry.school.id, {
+                      supplementReason: prev ? `${prev}\n${e.target.value}` : e.target.value,
+                    });
+                  }}
+                  className="text-xs px-3 py-1.5 bg-white border border-slate-300 rounded-full text-navy-900 max-w-xs"
+                >
+                  <option value="">+ 근거조항 삽입</option>
+                  {REGULATION_ARTICLES.map((art) => (
+                    <option key={art.id} value={`[${art.articleNo}] ${art.summary}`}>
+                      {art.articleNo} - {art.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                rows={4}
+                placeholder="예: 교원#03 - 보직교사와 학폭담당 가산점 중복(세부기준 제9조제2항제2호16,17) 정정 요망"
+                value={selectedEntry.rec.supplementReason}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, { supplementReason: e.target.value })
+                }
+                className="w-full p-3.5 text-sm bg-white border border-slate-300 rounded-2xl focus:outline-none focus:ring-2 focus:ring-teal-500 korean-prose"
+              />
+            </div>
+
+            <div>
+              <label className="font-bold text-navy-900 block mb-1.5">내부 처리 메모</label>
+              <input
+                type="text"
+                placeholder="예: 12.17 사송 접수 완료, 교감 유선 확인"
+                value={selectedEntry.rec.memo}
+                onChange={(e) =>
+                  onUpdateRecord(selectedEntry.school.id, { memo: e.target.value })
+                }
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl"
+              />
+            </div>
+          </div>
+        </FocusDetailSheet>
+      )}
     </div>
   );
 };

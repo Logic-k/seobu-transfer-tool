@@ -30,6 +30,7 @@ export type TabId =
   | 'dashboard'
   | 'qaAssistant'
   | 'regulations'
+  | 'bonusCalc'
   | 'calculator'
   | 'auditor'
   | 'forms'
@@ -74,7 +75,7 @@ export interface SavedQaSearchItem {
 
 export type TextScale = 'normal' | 'large' | 'xlarge' | 'xxlarge';
 
-export type UiTheme = 'renderloop' | 'dark' | 'classic';
+export type UiTheme = 'paper' | 'renderloop' | 'dark' | 'classic';
 
 export type LocalAiProvider = 'ollama' | 'openai_compatible';
 
@@ -203,6 +204,13 @@ export interface BonusInputItem {
   periodEnd?: string;   // YYYY-MM-DD
   months?: number;
   subType?: string;     // 예: 전보우대 세부 구분(국가유공자, 2자녀, 만2세미만 등)
+  tierId?: string;      // 세부 등급/유형 선택 (표창·소년체전·방과후·특수경력·통합학급 등)
+  manualScoreOverride?: boolean;        // 자동 산출 대신 직접 입력값 우선
+  receivedPromotionBonus?: boolean;     // 승진가산점 기 부여 여부 (제외 예외)
+  isEduPowerAfterDesignation?: boolean; // 영도구 교육력 제고 학교 지정 이후 전입자 (제외 예외)
+  isTemporaryContractClass?: boolean;   // 특수·유특 과밀학급 한시적 기간제 배치학급 (제외 예외)
+  isHealthTwoPersonDeferred?: boolean;  // 보건 32학급/800명↑ 2인 배치교 유예 (제외 예외)
+  modernizationUnder3Months?: boolean;  // 영양 급식시설 현대화학교 급식개시 3개월 미만 (제외 예외)
 }
 
 export type IssueSeverity = 'error' | 'warning' | 'info';
@@ -287,6 +295,8 @@ export interface SchoolReviewRecord {
   memo: string;
   supplementReason: string;
   updatedAt: string;
+  updatedBy?: string;
+  updatedRole?: UserMode;
 }
 
 export interface ScheduleItem {
@@ -451,4 +461,36 @@ export interface LawVaultStorageState {
   pinnedIds: string[];
   memos: Record<string, string>;
   customEntries: PersonalVaultEntry[];
+}
+
+export interface AutoRagConfig {
+  enabled: boolean;
+  baseUrl: string;
+  topK: number;
+}
+
+export interface VerbatimEvidenceHit {
+  id: string;
+  sourceType: 'builtin_pdf' | 'autorag';
+  docId: string;
+  docTitle: string;
+  shortTitle: string;
+  page: number;
+  totalPages: number;
+  sectionHint: string;
+  excerpt: string;
+  fullPageText: string;
+  score: number;
+  jevScore?: number;
+  matchedTerms: string[];
+}
+
+export interface HomeDroidSyncConfig {
+  baseUrl: string;
+  autoSync: boolean;
+  lastSyncAt: string;
+  authToken: string;
+  userEmail: string;
+  userRole?: UserMode;
+  displayName?: string;
 }

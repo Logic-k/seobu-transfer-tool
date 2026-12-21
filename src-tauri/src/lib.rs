@@ -60,6 +60,104 @@ fn validate_localhost_url(base_url: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+fn validate_autorag_url(base_url: &str) -> Result<String, String> {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err("AutoRAG 서버 주소는 http:// 또는 https:// 로 시작해야 합니다.".to_string());
+    }
+    let without_scheme = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .unwrap_or("");
+    let authority = without_scheme.split('/').next().unwrap_or("");
+    let host_only = if authority.starts_with('[') {
+        authority
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+            .to_lowercase()
+    } else {
+        authority.split(':').next().unwrap_or("").to_lowercase()
+    };
+
+    let is_private_ip = host_only
+        .parse::<std::net::Ipv4Addr>()
+        .map(|ip| ip.is_loopback() || ip.is_private())
+        .unwrap_or(false);
+
+    let allowed = !host_only.is_empty()
+        && (host_only == "localhost"
+            || host_only == "::1"
+            || is_private_ip
+            || host_only.ends_with(".local")
+            || host_only.starts_with("homedroid"));
+
+    if !allowed {
+        return Err(format!(
+            "보안상 AutoRAG 서버는 로컬(127.0.0.1/localhost) 또는 사설망(192.168.x.x·10.x.x.x·homedroid) 주소만 허용됩니다: {host_only}"
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_homedroid_sync_url(base_url: &str) -> Result<String, String> {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    let is_https = trimmed.starts_with("https://");
+    let is_http = trimmed.starts_with("http://");
+    if !is_https && !is_http {
+        return Err("HomeDroid 동기화 주소는 https:// 또는 http:// 로 시작해야 합니다.".to_string());
+    }
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or("");
+    let authority = without_scheme.split('/').next().unwrap_or("");
+    let host_only = if authority.starts_with('[') {
+        authority
+            .split(']')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('[')
+            .to_lowercase()
+    } else {
+        authority.split(':').next().unwrap_or("").to_lowercase()
+    };
+
+    if host_only.is_empty() {
+        return Err("올바른 HomeDroid 서버 주소를 입력하세요.".to_string());
+    }
+
+    if host_only.ends_with(".ts.net") {
+        if !is_https {
+            return Err("Tailscale Funnel(*.ts.net) 주소는 보안상 https:// 만 허용됩니다.".to_string());
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    let ipv4_parsed = host_only.parse::<std::net::Ipv4Addr>().ok();
+    let is_private_or_tailnet_ip = ipv4_parsed
+        .map(|ip| {
+            let oct = ip.octets();
+            let is_cgnat = oct[0] == 100 && (64..=127).contains(&oct[1]);
+            ip.is_loopback() || ip.is_private() || is_cgnat
+        })
+        .unwrap_or(false);
+
+    let allowed = host_only == "localhost"
+        || host_only == "::1"
+        || is_private_or_tailnet_ip
+        || host_only.ends_with(".local")
+        || host_only.starts_with("homedroid");
+
+    if !allowed {
+        return Err(format!(
+            "보안상 Tailscale Funnel(https://*.ts.net), Tailnet(100.64~127.*), 사설망(192.168.*·10.*) 또는 localhost만 허용됩니다: {host_only}"
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
 fn validate_jev_url(endpoint: &str) -> Result<String, String> {
     let trimmed = endpoint.trim();
     if !trimmed.starts_with("https://") {
@@ -709,6 +807,115 @@ fn detect_local_jev_key() -> Result<Option<String>, String> {
     Ok(None)
 }
 
+#[tauri::command]
+async fn autorag_request(
+    base_url: String,
+    path: String,
+    method: String,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let safe_base = validate_autorag_url(&base_url)?;
+    let clean_path = path.trim();
+    if !clean_path.starts_with('/')
+        || clean_path.contains("..")
+        || clean_path.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("잘못된 AutoRAG API 경로입니다.".to_string());
+    }
+    let url = format!("{safe_base}{clean_path}");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("HTTP 클라이언트 생성 실패: {e}"))?;
+
+    let resp = match method.trim().to_uppercase().as_str() {
+        "GET" => client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("AutoRAG 서버 연결 실패 ({url}): {e}"))?,
+        "POST" => client
+            .post(&url)
+            .json(&body.unwrap_or_else(|| serde_json::json!({})))
+            .send()
+            .await
+            .map_err(|e| format!("AutoRAG 서버 연결 실패 ({url}): {e}"))?,
+        other => return Err(format!("지원하지 않는 HTTP 메서드입니다: {other}")),
+    };
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("AutoRAG 응답 읽기 실패: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("AutoRAG HTTP {}: {text}", status.as_u16()));
+    }
+
+    serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|e| format!("AutoRAG JSON 파싱 실패: {e}"))
+}
+
+#[tauri::command]
+async fn homedroid_sync_request(
+    base_url: String,
+    path: String,
+    method: String,
+    token: Option<String>,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let safe_base = validate_homedroid_sync_url(&base_url)?;
+    let clean_path = path.trim();
+    if !clean_path.starts_with('/')
+        || clean_path.contains("..")
+        || clean_path.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("잘못된 HomeDroid API 경로입니다.".to_string());
+    }
+    let url = format!("{safe_base}{clean_path}");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|e| format!("HTTP 클라이언트 생성 실패: {e}"))?;
+
+    let method_upper = method.trim().to_uppercase();
+    let mut req = match method_upper.as_str() {
+        "GET" => client.get(&url),
+        "POST" => client.post(&url).json(&body.unwrap_or_else(|| serde_json::json!({}))),
+        "PATCH" => client.patch(&url).json(&body.unwrap_or_else(|| serde_json::json!({}))),
+        "DELETE" => client.delete(&url),
+        other => return Err(format!("지원하지 않는 HTTP 메서드입니다: {other}")),
+    };
+
+    if let Some(tok) = token {
+        let t = tok.trim();
+        if !t.is_empty() {
+            req = req.header("Authorization", format!("Bearer {t}"));
+        }
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("HomeDroid 서버 연결 실패 ({url}): {e}"))?;
+
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("HomeDroid 응답 읽기 실패: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("HomeDroid HTTP {}: {text}", status.as_u16()));
+    }
+
+    if text.trim().is_empty() {
+        return Ok(serde_json::json!({ "ok": true }));
+    }
+
+    serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|e| format!("HomeDroid JSON 파싱 실패: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     ensure_tls_provider();
@@ -725,7 +932,9 @@ pub fn run() {
             local_ai_list_models,
             local_ai_chat,
             typesafe_jev_decide,
-            detect_local_jev_key
+            detect_local_jev_key,
+            autorag_request,
+            homedroid_sync_request
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -745,6 +954,33 @@ mod tests {
         assert!(validate_personal_http_url("https://example.org/doc").is_ok());
         assert!(validate_personal_http_url("javascript:alert(1)").is_err());
         assert!(validate_personal_http_url("file:///C:/secret.txt").is_err());
+    }
+
+    #[test]
+    fn validates_autorag_local_and_private_lan_urls() {
+        assert!(validate_autorag_url("http://127.0.0.1:8765").is_ok());
+        assert!(validate_autorag_url("http://localhost:8765/").is_ok());
+        assert!(validate_autorag_url("http://192.168.0.10:8765").is_ok());
+        assert!(validate_autorag_url("http://10.0.0.5:8765").is_ok());
+        assert!(validate_autorag_url("http://172.16.5.2:8765").is_ok());
+        assert!(validate_autorag_url("http://homedroid.local:8765").is_ok());
+
+        assert!(validate_autorag_url("https://evil.example.com").is_err());
+        assert!(validate_autorag_url("http://8.8.8.8:8765").is_err());
+        assert!(validate_autorag_url("http://172.32.0.1:8765").is_err());
+    }
+
+    #[test]
+    fn validates_homedroid_funnel_and_tailnet_urls() {
+        assert!(validate_homedroid_sync_url("https://homedroid.tail6815cf.ts.net:8443/").is_ok());
+        assert!(validate_homedroid_sync_url("http://100.80.12.34:8095").is_ok());
+        assert!(validate_homedroid_sync_url("http://192.168.45.65:8095").is_ok());
+        assert!(validate_homedroid_sync_url("http://homedroid:8095").is_ok());
+        assert!(validate_homedroid_sync_url("http://127.0.0.1:8096").is_ok());
+
+        assert!(validate_homedroid_sync_url("http://homedroid.tail6815cf.ts.net:8443").is_err());
+        assert!(validate_homedroid_sync_url("https://evil.example.com").is_err());
+        assert!(validate_homedroid_sync_url("http://8.8.8.8:8095").is_err());
     }
 
     #[test]

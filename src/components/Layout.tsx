@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Award,
   BookCheck,
   BookOpen,
   Bot,
   Calculator,
   ClipboardCheck,
+  Cloud,
+  CloudOff,
+  Eye,
   FileCheck2,
   FolderDown,
+  Glasses,
   GraduationCap,
   LayoutDashboard,
   LayoutGrid,
@@ -48,9 +53,15 @@ interface LayoutProps {
   onChangeTextScale: (scale: TextScale) => void;
   uiTheme: UiTheme;
   onChangeUiTheme: (theme: UiTheme) => void;
+  warmFilter: boolean;
+  onToggleWarmFilter: () => void;
   onSelectSchool: (schoolId: string) => void;
   localAiConfig: LocalAiConfig;
   onToggleLocalAi: () => void;
+  syncStatusLabel: string;
+  syncConnected: boolean;
+  syncBusy: boolean;
+  onOpenSyncModal: () => void;
   children: React.ReactNode;
 }
 
@@ -64,6 +75,7 @@ const NAV_ITEMS: {
   { id: 'dashboard', label: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완관리', icon: LayoutDashboard },
   { id: 'qaAssistant', label: '교원·교장 문의 근거응대', sub: 'PDF 통합검색·저장함', icon: BookCheck },
   { id: 'regulations', label: '법령·기준·급지 조회', sub: '별표1~9·신구대비·중복표', icon: BookOpen },
+  { id: 'bonusCalc', label: '가산점 자동계산·근거', sub: '예외·중복 매트릭스·원문', icon: Award },
   { id: 'calculator', label: '무기명 전보 시뮬레이터', sub: '사정점·도래시기·청간', icon: Calculator },
   { id: 'auditor', label: '서류 오류 자동검토기', sub: '명부·가산점·충원계획표', icon: FileCheck2 },
   { id: 'forms', label: '서식·NEIS·일정 안내', sub: '서식1~8-6·매뉴얼', icon: ClipboardCheck },
@@ -87,6 +99,7 @@ const THEME_OPTIONS: {
   label: string;
   icon: LucideIcon;
 }[] = [
+  { id: 'paper', label: '눈 편함', icon: Eye },
   { id: 'renderloop', label: '라이트', icon: Sun },
   { id: 'dark', label: '다크', icon: Moon },
   { id: 'classic', label: '클래식', icon: LayoutGrid },
@@ -111,9 +124,15 @@ export const Layout: React.FC<LayoutProps> = ({
   onChangeTextScale,
   uiTheme,
   onChangeUiTheme,
+  warmFilter,
+  onToggleWarmFilter,
   onSelectSchool,
   localAiConfig,
   onToggleLocalAi,
+  syncStatusLabel,
+  syncConnected,
+  syncBusy,
+  onOpenSyncModal,
   children,
 }) => {
   const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
@@ -122,6 +141,7 @@ export const Layout: React.FC<LayoutProps> = ({
   const [promptIndex, setPromptIndex] = useState(0);
 
   const isModern = uiTheme !== 'classic';
+  const isPaper = uiTheme === 'paper';
   const isDark = uiTheme === 'dark';
   const scaleIdx = Math.max(0, SCALE_STEPS.findIndex((s) => s.value === textScale));
   const currentScaleInfo = SCALE_STEPS[scaleIdx] ?? SCALE_STEPS[0];
@@ -159,19 +179,23 @@ export const Layout: React.FC<LayoutProps> = ({
       className={`min-h-screen overflow-x-clip flex flex-col lg:flex-row ${
         isDark
           ? 'text-slate-100 p-2.5 sm:p-3.5 lg:p-4 gap-3.5'
+          : isPaper
+          ? 'text-[#1e2421] p-2.5 sm:p-3.5 lg:p-4 gap-3.5'
           : isModern
           ? 'text-slate-900 p-2.5 sm:p-3.5 lg:p-4 gap-3.5'
           : 'text-slate-900 bg-[#f3f5f8]'
       }`}
     >
-      {/* Left Sidebar: Detached Dark Floating Rail (RenderLoop Light/Dark) OR Classic Solid Navy */}
+      {/* Left Sidebar: Warm Charcoal (Paper) / Detached Dark Rail (Light/Dark) / Classic Solid Navy */}
       <aside
         className={`${
           sidebarOpen
             ? 'flex w-full lg:w-[clamp(238px,17.2rem,282px)]'
             : 'hidden lg:flex lg:w-[68px]'
         } flex-col shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          isModern
+          isPaper
+            ? 'bg-[#1e2421] text-[#ece7dd] border border-white/10 rounded-2xl shadow-xl overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]'
+            : isModern
             ? 'bg-[#161922] text-slate-100 border border-white/10 rounded-2xl shadow-xl overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)]'
             : 'bg-navy-900 text-white border-r border-navy-800'
         }`}
@@ -181,7 +205,9 @@ export const Layout: React.FC<LayoutProps> = ({
             {/* Brand Header */}
             <div
               className={`px-4 py-3.5 ${
-                isModern
+                isPaper
+                  ? 'border-b border-white/10 bg-gradient-to-br from-[#232b27] via-[#1e2421] to-[#172824]'
+                  : isModern
                   ? 'border-b border-white/10 bg-gradient-to-br from-[#1b2232] via-[#161c28] to-[#122628]'
                   : 'border-b border-navy-700 bg-[#152b4b]'
               }`}
@@ -522,7 +548,7 @@ export const Layout: React.FC<LayoutProps> = ({
 
           {/* Right Toolbar Controls */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Risemark Tactile Sliding 3-Mode Theme Switcher */}
+            {/* Risemark Tactile Sliding 4-Mode Theme Switcher */}
             <SlidingSegmented
               ariaLabel="화면 테마 전환"
               value={uiTheme}
@@ -543,6 +569,47 @@ export const Layout: React.FC<LayoutProps> = ({
                 };
               })}
             />
+
+            <button
+              type="button"
+              onClick={onToggleWarmFilter}
+              aria-pressed={warmFilter}
+              className={`rl-press inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
+                isModern ? 'rounded-full' : 'rounded'
+              } ${
+                warmFilter
+                  ? isDark
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                    : 'bg-amber-100 border-amber-400 text-amber-950'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}
+              title="화면 전체에 부드러운 따뜻한 블루라이트 저감 필터를 덮습니다"
+            >
+              <Glasses className="w-3.5 h-3.5" strokeWidth={1.75} />
+              따뜻한 필터
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSyncModal}
+              className={`rl-press inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
+                isModern ? 'rounded-full' : 'rounded'
+              } ${
+                syncConnected
+                  ? isDark
+                    ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                    : 'bg-emerald-50 border-emerald-400 text-emerald-900 hover:bg-emerald-100'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+              }`}
+              title="HomeDroid Tailscale Funnel(장학사 ↔ 실무사) 실시간 동기화 설정"
+            >
+              {syncConnected ? (
+                <Cloud className={`w-3.5 h-3.5 ${syncBusy ? 'animate-pulse' : ''}`} strokeWidth={1.75} />
+              ) : (
+                <CloudOff className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+              {syncStatusLabel}
+            </button>
 
             <button
               type="button"

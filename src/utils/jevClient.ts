@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { QA_EVIDENCE_CARDS } from '../data/qaKnowledgeBase';
-import { JevConfig, QaEvidenceCard, TabId } from '../types/transfer';
+import { JevConfig, QaEvidenceCard, TabId, VerbatimEvidenceHit } from '../types/transfer';
 import { ExtendedEvidenceHit, searchExtendedOfficialData } from './extendedKnowledgeSearch';
 import { isTauriEnvironment } from './nativeBridge';
 
@@ -20,6 +20,14 @@ export interface QaMatchItem {
   score: number; // 0~1
 }
 
+export interface AutoRagSearchMeta {
+  used: boolean;
+  engine?: string;
+  latencyMs?: number;
+  hitCount?: number;
+  error?: string;
+}
+
 export interface QaEvaluationResult {
   mode: 'jev' | 'local';
   query: string;
@@ -28,6 +36,8 @@ export interface QaEvaluationResult {
   suggestedTab: TabId | 'none';
   matches: QaMatchItem[];
   extendedHits?: ExtendedEvidenceHit[];
+  verbatimHits?: VerbatimEvidenceHit[];
+  autoRagMeta?: AutoRagSearchMeta;
   latencyMs: number;
   modelName?: string;
   inputTokens?: number;
@@ -403,4 +413,56 @@ export async function evaluateInquiryWithJev(
     modelName: metaResp.model ?? model,
     inputTokens: totalInputTokens,
   };
+}
+
+/**
+ * Reranks merged verbatim PDF / AutoRAG excerpts using TypeSafe Jev's noul classifier.
+ */
+export async function rerankVerbatimWithJev(
+  config: JevConfig,
+  query: string,
+  candidates: VerbatimEvidenceHit[]
+): Promise<VerbatimEvidenceHit[]> {
+  if (!config.enabled || !config.apiKey.trim() || candidates.length === 0) {
+    return candidates;
+  }
+  const cleanQuery = query.trim();
+  if (!cleanQuery || detectPiiInQuery(cleanQuery).length > 0) {
+    return candidates;
+  }
+
+  const head = candidates.slice(0, 8);
+  const tail = candidates.slice(8);
+  const questions: Record<string, { type: 'noul'; instructions: string }> = {};
+  head.forEach((hit, idx) => {
+    const compact = hit.excerpt.replace(/\s+/g, ' ').slice(0, 320);
+    questions[`v_${idx}`] = {
+      type: 'noul',
+      instructions: `다음 공식 PDF 원문 발췌([${hit.shortTitle} ${hit.page}쪽] ${hit.sectionHint})가 질문자의 문의에 대한 직접 근거 또는 규정 원문인가? 원문: ${compact}`,
+    };
+  });
+
+  try {
+    const resp = await callJevApi(config, {
+      model: config.model || 'jev-latest',
+      state: cleanQuery,
+      questions,
+    });
+    const ansMap = resp.answers ?? {};
+    const reranked = head
+      .map((hit, idx) => {
+        const prob = ansMap[`v_${idx}`]?.noul;
+        if (typeof prob !== 'number') return hit;
+        const blended = roundProb(0.72 * prob + 0.28 * hit.score);
+        return {
+          ...hit,
+          jevScore: roundProb(prob),
+          score: blended,
+        };
+      })
+      .sort((a, b) => b.score - a.score);
+    return [...reranked, ...tail];
+  } catch {
+    return candidates;
+  }
 }

@@ -4,37 +4,62 @@ import {
   AlertTriangle,
   ArrowRight,
   BookCheck,
+  BookOpenText,
   Bookmark,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardCopy,
   Clock,
+  Database,
   Download,
   FileKey2,
+  FileText,
   FolderSearch,
   KeyRound,
   Loader2,
+  Maximize2,
   Pencil,
+  RefreshCw,
   RotateCw,
   Search,
+  Server,
   Settings2,
   ShieldCheck,
   Star,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { JevConfig, SavedQaSearchItem, TabId } from '../types/transfer';
+import { OFFICIAL_PDF_DOCS } from '../data/officialPdfFullText';
+import { AutoRagConfig, JevConfig, SavedQaSearchItem, TabId, VerbatimEvidenceHit } from '../types/transfer';
+import { FocusDetailSheet } from './FocusDetailSheet';
 import {
+  AutoRagHealthResult,
+  checkAutoRagHealth,
+  fetchAutoRagPage,
+  loadAutoRagConfig,
+  queryAutoRagServer,
+  saveAutoRagConfig,
+  triggerAutoRagReindex,
+  validateAutoRagUrl,
+} from '../utils/autoragClient';
+import {
+  AutoRagSearchMeta,
   detectLocalJevKeyFile,
   detectPiiInQuery,
   evaluateInquiryWithJev,
   parseJevKeyText,
   QaEvaluationResult,
   rankQaCardsLocally,
+  rerankVerbatimWithJev,
   saveJevConfig,
   testJevConnection,
 } from '../utils/jevClient';
+import {
+  getOfficialPdfPage,
+  highlightVerbatimSegments,
+  searchOfficialVerbatim,
+} from '../utils/verbatimPdfSearch';
 import {
   clearUnpinnedQaHistory,
   loadAutoHistorySetting,
@@ -109,6 +134,38 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
   const [savedFilter, setSavedFilter] = useState<string>('');
   const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
   const [draftMemo, setDraftMemo] = useState<string>('');
+  const [focusMatchIdx, setFocusMatchIdx] = useState<number | null>(null);
+
+  const [autoRagConfig, setAutoRagConfig] = useState<AutoRagConfig>(loadAutoRagConfig);
+  const [showAutoRagSettings, setShowAutoRagSettings] = useState(false);
+  const [autoRagUrlDraft, setAutoRagUrlDraft] = useState<string>(() => loadAutoRagConfig().baseUrl);
+  const [autoRagHealth, setAutoRagHealth] = useState<AutoRagHealthResult | null>(null);
+  const [autoRagBusy, setAutoRagBusy] = useState(false);
+  const [autoRagBanner, setAutoRagBanner] = useState<string>('');
+
+  const [verbatimViewer, setVerbatimViewer] = useState<{
+    sourceType: 'builtin_pdf' | 'autorag';
+    docId: string;
+    docTitle: string;
+    shortTitle: string;
+    page: number;
+    totalPages: number;
+    sectionHint: string;
+    text: string;
+    highlightTerms: string[];
+    loading?: boolean;
+  } | null>(null);
+  const [jumpPageInput, setJumpPageInput] = useState<string>('1');
+
+  useEffect(() => {
+    setFocusMatchIdx(null);
+  }, [result]);
+
+  useEffect(() => {
+    if (verbatimViewer) {
+      setJumpPageInput(String(verbatimViewer.page));
+    }
+  }, [verbatimViewer?.docId, verbatimViewer?.page]);
 
   useEffect(() => {
     saveSavedQaSearches(savedSearches);
@@ -275,6 +332,177 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
     }
   };
 
+  const openBuiltInPdfPage = (docId: string, page: number, highlightTerms: string[] = []) => {
+    const rec = getOfficialPdfPage(docId, page);
+    if (!rec) {
+      onNotify('error', '해당 PDF 페이지를 찾을 수 없습니다.');
+      return;
+    }
+    setVerbatimViewer({
+      sourceType: 'builtin_pdf',
+      docId: rec.docId,
+      docTitle: rec.docTitle,
+      shortTitle: rec.shortTitle,
+      page: rec.page,
+      totalPages: rec.totalPages,
+      sectionHint: rec.sectionHint,
+      text: rec.text,
+      highlightTerms,
+    });
+  };
+
+  const openVerbatimHit = (hit: VerbatimEvidenceHit) => {
+    setVerbatimViewer({
+      sourceType: hit.sourceType,
+      docId: hit.docId,
+      docTitle: hit.docTitle,
+      shortTitle: hit.shortTitle,
+      page: hit.page,
+      totalPages: hit.totalPages,
+      sectionHint: hit.sectionHint,
+      text: hit.fullPageText,
+      highlightTerms: hit.matchedTerms,
+    });
+  };
+
+  const handleLoadVerbatimPage = async (
+    sourceType: 'builtin_pdf' | 'autorag',
+    docId: string,
+    targetPage: number,
+    highlightTerms: string[]
+  ) => {
+    if (targetPage < 1) return;
+    if (sourceType === 'builtin_pdf') {
+      openBuiltInPdfPage(docId, targetPage, highlightTerms);
+      return;
+    }
+    const builtIn = getOfficialPdfPage(docId, targetPage);
+    if (builtIn) {
+      setVerbatimViewer({
+        sourceType: 'autorag',
+        docId: builtIn.docId,
+        docTitle: builtIn.docTitle,
+        shortTitle: builtIn.shortTitle,
+        page: builtIn.page,
+        totalPages: builtIn.totalPages,
+        sectionHint: builtIn.sectionHint,
+        text: builtIn.text,
+        highlightTerms,
+      });
+      return;
+    }
+    setVerbatimViewer((prev) => (prev ? { ...prev, loading: true } : prev));
+    try {
+      const p = await fetchAutoRagPage(autoRagConfig, docId, targetPage);
+      setVerbatimViewer({
+        sourceType: 'autorag',
+        docId: p.docId,
+        docTitle: p.docTitle,
+        shortTitle: p.shortTitle,
+        page: p.page,
+        totalPages: p.totalPages,
+        sectionHint: p.sectionHint,
+        text: p.text,
+        highlightTerms,
+        loading: false,
+      });
+    } catch (err) {
+      setVerbatimViewer((prev) => (prev ? { ...prev, loading: false } : prev));
+      onNotify(
+        'error',
+        `원문 페이지를 불러오지 못했습니다: ${err instanceof Error ? err.message : '서버 확인 필요'}`
+      );
+    }
+  };
+
+  const handleSaveAutoRag = (nextEnabled?: boolean) => {
+    try {
+      const safeUrl = validateAutoRagUrl(autoRagUrlDraft);
+      const next: AutoRagConfig = {
+        enabled: nextEnabled ?? autoRagConfig.enabled,
+        baseUrl: safeUrl,
+        topK: autoRagConfig.topK,
+      };
+      setAutoRagConfig(next);
+      setAutoRagUrlDraft(safeUrl);
+      saveAutoRagConfig(next);
+      onNotify('success', `AutoRAG 원문 서버 설정을 저장했습니다 (${safeUrl}).`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : '올바른 서버 주소를 입력하세요.');
+    }
+  };
+
+  const handleTestAutoRag = async (reindex = false) => {
+    setAutoRagBusy(true);
+    setAutoRagBanner('');
+    try {
+      const safeUrl = validateAutoRagUrl(autoRagUrlDraft);
+      const cfg: AutoRagConfig = {
+        enabled: true,
+        baseUrl: safeUrl,
+        topK: autoRagConfig.topK,
+      };
+      const health = reindex
+        ? await triggerAutoRagReindex(cfg)
+        : await checkAutoRagHealth(cfg);
+      setAutoRagHealth(health);
+      setAutoRagConfig(cfg);
+      setAutoRagUrlDraft(safeUrl);
+      saveAutoRagConfig(cfg);
+      const msg = `${reindex ? '문서 재색인 및 ' : ''}연결 성공 (${health.engine}) · ${health.docCount}개 문서 ${health.pageCount}쪽 (추가 문서 ${health.extraDocCount}건) · ${health.latencyMs}ms`;
+      setAutoRagBanner(msg);
+      onNotify('success', msg);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AutoRAG 서버 연결 실패';
+      setAutoRagHealth(null);
+      setAutoRagBanner(msg);
+      onNotify('error', msg);
+    } finally {
+      setAutoRagBusy(false);
+    }
+  };
+
+  const buildCombinedVerbatimHits = async (
+    trimmedQuery: string
+  ): Promise<{ hits: VerbatimEvidenceHit[]; autoRagMeta: AutoRagSearchMeta }> => {
+    const builtInHits = searchOfficialVerbatim(trimmedQuery, 8);
+    let merged: VerbatimEvidenceHit[] = [...builtInHits];
+    let autoRagMeta: AutoRagSearchMeta = { used: false };
+
+    if (autoRagConfig.enabled) {
+      try {
+        const ragResp = await queryAutoRagServer(autoRagConfig, trimmedQuery);
+        autoRagMeta = {
+          used: true,
+          engine: ragResp.engine,
+          latencyMs: ragResp.latencyMs,
+          hitCount: ragResp.hits.length,
+        };
+        const map = new Map<string, VerbatimEvidenceHit>();
+        builtInHits.forEach((h) => map.set(`${h.docId}:${h.page}`, h));
+        ragResp.hits.forEach((h) => {
+          const key = `${h.docId}:${h.page}`;
+          const prev = map.get(key);
+          if (!prev || h.score > prev.score) {
+            map.set(key, h);
+          }
+        });
+        merged = Array.from(map.values()).sort((a, b) => b.score - a.score);
+      } catch (err) {
+        autoRagMeta = {
+          used: false,
+          error: err instanceof Error ? err.message : 'AutoRAG 서버 연결 실패',
+        };
+      }
+    }
+
+    if (isJevReady && merged.length > 0) {
+      merged = await rerankVerbatimWithJev(config, trimmedQuery, merged);
+    }
+
+    return { hits: merged.slice(0, 10), autoRagMeta };
+  };
+
   const runSearch = async (targetQuery: string) => {
     const trimmed = targetQuery.trim();
     if (!trimmed) {
@@ -288,23 +516,35 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
 
     setLoading(true);
     try {
-      let res: QaEvaluationResult;
-      if (isJevReady) {
-        res = await evaluateInquiryWithJev(config, trimmed);
-      } else {
-        res = rankQaCardsLocally(trimmed);
-      }
-      setResult(res);
+      const [qaRes, verbatimBundle] = await Promise.all([
+        isJevReady ? evaluateInquiryWithJev(config, trimmed) : Promise.resolve(rankQaCardsLocally(trimmed)),
+        buildCombinedVerbatimHits(trimmed),
+      ]);
+      const combined: QaEvaluationResult = {
+        ...qaRes,
+        verbatimHits: verbatimBundle.hits,
+        autoRagMeta: verbatimBundle.autoRagMeta,
+      };
+      setResult(combined);
       if (autoRecordHistory) {
-        recordResultToHistory(res, false);
+        recordResultToHistory(combined, false);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '조회 중 오류가 발생했습니다.';
-      onNotify('error', `${msg} (오프라인 로컬 매칭 결과를 대신 표시합니다)`);
+      onNotify('error', `${msg} (오프라인 로컬 매칭 및 내장 원문 결과를 대신 표시합니다)`);
       const fallback = rankQaCardsLocally(trimmed);
-      setResult(fallback);
+      const verbatimBundle = await buildCombinedVerbatimHits(trimmed).catch(() => ({
+        hits: searchOfficialVerbatim(trimmed, 8),
+        autoRagMeta: { used: false } as AutoRagSearchMeta,
+      }));
+      const combinedFallback: QaEvaluationResult = {
+        ...fallback,
+        verbatimHits: verbatimBundle.hits,
+        autoRagMeta: verbatimBundle.autoRagMeta,
+      };
+      setResult(combinedFallback);
       if (autoRecordHistory) {
-        recordResultToHistory(fallback, false);
+        recordResultToHistory(combinedFallback, false);
       }
     } finally {
       setLoading(false);
@@ -393,8 +633,12 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
 
   const handleRestoreSavedItem = (item: SavedQaSearchItem) => {
     setQuery(item.query);
-    setResult(rehydrateQaResult(item));
-    onNotify('info', '저장된 근거 판별 결과를 불러왔습니다.');
+    const rehydrated = rehydrateQaResult(item);
+    setResult({
+      ...rehydrated,
+      verbatimHits: searchOfficialVerbatim(item.query, 8),
+    });
+    onNotify('info', '저장된 근거 판별 결과와 122쪽 원문 근거를 함께 불러왔습니다.');
   };
 
   const handleExportSaved = async () => {
@@ -490,19 +734,144 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-600">
-            교사·교감·교장 문의 키워드를 입력하면 <strong>핵심 근거 카드 30종 + 내장 2027 조문·서식·일정·별표1~8 급지표</strong>를 교차 검색해 조항·쪽번호·즉시 답변·역질문 조건을 판별해 드립니다. (생성형 창작 없이 검증된 원문만 출력)
+            교사·교감·교장 문의 키워드를 입력하면 <strong>핵심 근거 카드 30종 + 공식 PDF 3종 전체(122쪽) 원문 + AutoRAG 확장 문서</strong>를 교차 검색하고 JEV로 판별해 원문 페이지를 그대로 펼쳐드립니다.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowSettings((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-slate-50 hover:bg-slate-100 text-navy-900 shrink-0"
-        >
-          <Settings2 className="w-4 h-4" />
-          Jev API 설정 {isJevReady ? '(연결됨)' : '(선택)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowAutoRagSettings((prev) => !prev)}
+            className={`rl-press inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border rounded ${
+              autoRagHealth?.ok
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                : autoRagConfig.enabled
+                ? 'bg-amber-50 border-amber-400 text-amber-900'
+                : 'border-slate-300 bg-slate-50 hover:bg-slate-100 text-navy-900'
+            }`}
+          >
+            <Server className="w-4 h-4" />
+            AutoRAG 원문 서버{' '}
+            {autoRagHealth?.ok
+              ? `(연결됨·${autoRagHealth.pageCount}쪽)`
+              : autoRagConfig.enabled
+              ? '(활성·미확인)'
+              : '(선택)'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSettings((prev) => !prev)}
+            className="rl-press inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-slate-300 rounded bg-slate-50 hover:bg-slate-100 text-navy-900 shrink-0"
+          >
+            <Settings2 className="w-4 h-4" />
+            Jev API 설정 {isJevReady ? '(연결됨)' : '(선택)'}
+          </button>
+        </div>
       </div>
+
+      {/* Collapsible AutoRAG Sidecar Settings */}
+      {showAutoRagSettings && (
+        <div className="bg-white border border-teal-700/60 rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4 text-teal-700" />
+              <h3 className="text-sm font-extrabold text-navy-900">
+                AutoRAG 원문 검색 서버 연동 (내 PC 127.0.0.1 · HomeDroid 사설망)
+              </h3>
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                aria-label="AutoRAG 원문 서버 연동 사용"
+                checked={autoRagConfig.enabled}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  const next = { ...autoRagConfig, enabled: checked };
+                  setAutoRagConfig(next);
+                  saveAutoRagConfig(next);
+                }}
+              />
+              AutoRAG 서버 함께 검색
+            </label>
+          </div>
+
+          <p className="text-xs text-slate-600 korean-prose">
+            <code>autorag_sidecar/server.py</code>를 실행해 <code>docs/</code> 폴더에 공문·법령 PDF를 추가하면 내장 122쪽 원문과 함께 검색·JEV 판별 후 페이지 원문을 그대로 조회할 수 있습니다. (서버가 꺼져 있어도 내장 PDF 122쪽 원문 검색은 항상 동작합니다.)
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs items-end">
+            <div className="md:col-span-6 min-w-0">
+              <label className="block font-bold text-slate-700 mb-1">
+                AutoRAG 서버 주소 (로컬 127.0.0.1 · LAN 192.168.x.x / 10.x.x.x / homedroid)
+              </label>
+              <input
+                type="text"
+                aria-label="AutoRAG 서버 주소"
+                value={autoRagUrlDraft}
+                onChange={(e) => setAutoRagUrlDraft(e.target.value)}
+                placeholder="http://127.0.0.1:8765"
+                className="w-full px-3 py-1.5 border border-slate-300 rounded font-mono text-xs"
+              />
+            </div>
+            <div className="md:col-span-6 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAutoRagUrlDraft('http://127.0.0.1:8765')}
+                className="px-2.5 py-1.5 font-bold bg-slate-100 border border-slate-300 text-slate-800 rounded hover:bg-slate-200"
+              >
+                내 PC (127.0.0.1:8765)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoRagUrlDraft('http://192.168.0.100:8765')}
+                className="px-2.5 py-1.5 font-bold bg-slate-100 border border-slate-300 text-slate-800 rounded hover:bg-slate-200"
+              >
+                HomeDroid LAN 예시
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="text-xs text-slate-600">
+              허용 호스트: <code>localhost</code>, <code>127.0.0.1</code>, <code>192.168.*</code>, <code>10.*</code>, <code>172.16~31.*</code>, <code>homedroid*</code>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleTestAutoRag(false)}
+                disabled={autoRagBusy}
+                className="rl-press inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-white border border-teal-700 text-teal-800 hover:bg-teal-50 rounded disabled:opacity-50"
+              >
+                {autoRagBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                연결 테스트
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleTestAutoRag(true)}
+                disabled={autoRagBusy}
+                className="rl-press inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-white border border-slate-300 text-navy-900 hover:bg-slate-100 rounded disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                문서 재색인
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSaveAutoRag()}
+                className="rl-press px-3.5 py-1.5 text-xs font-bold bg-navy-900 hover:bg-navy-800 text-white rounded"
+              >
+                설정 저장
+              </button>
+            </div>
+          </div>
+
+          {autoRagBanner && (
+            <div className="text-xs font-bold text-teal-900 bg-emerald-50 border border-emerald-300 px-3 py-2 rounded">
+              {autoRagBanner}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Pending Local JEV_Key1.txt Consent Banner (S-02) */}
       {pendingConsentKey && !config.apiKey && (
@@ -751,6 +1120,24 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
               className="sample-chip px-3 py-1.5 text-xs font-semibold bg-slate-50 hover:bg-blue-50 border border-slate-300 hover:border-busan-500 text-slate-700 rounded text-left"
             >
               + {q}
+            </button>
+          ))}
+        </div>
+
+        <div className="pt-2 border-t border-slate-200/70 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-extrabold text-navy-900 inline-flex items-center gap-1.5">
+            <BookOpenText className="w-4 h-4 text-teal-700" />
+            공식 PDF 3종 원문 책자 바로 펼치기 (122쪽 전체 수록):
+          </span>
+          {OFFICIAL_PDF_DOCS.map((doc) => (
+            <button
+              key={doc.docId}
+              type="button"
+              onClick={() => openBuiltInPdfPage(doc.docId, 1, [])}
+              className="rl-press inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:border-teal-600 text-teal-800 rounded-full"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {doc.shortTitle} ({doc.totalPages}쪽)
             </button>
           ))}
         </div>
@@ -1170,6 +1557,96 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
             </div>
           </div>
 
+          {result.verbatimHits && result.verbatimHits.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-navy-900">
+                  <BookOpenText className="w-4 h-4 text-teal-700" />
+                  <span>
+                    공식 PDF · AutoRAG 원문 그대로 근거 ({result.verbatimHits.length}쪽 발췌)
+                  </span>
+                  {result.autoRagMeta?.used && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold">
+                      AutoRAG 연동 ({result.autoRagMeta.engine}) · 추가탐색 {result.autoRagMeta.hitCount ?? 0}건
+                    </span>
+                  )}
+                </div>
+                {result.autoRagMeta?.error && (
+                  <span className="text-[11px] font-semibold text-amber-800">
+                    AutoRAG 서버 미응답 — 내장 122쪽 PDF 원문으로 표시됨
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {result.verbatimHits.map((hit) => (
+                  <div
+                    key={hit.id}
+                    className="glass-card glass-card-hover rounded-3xl p-4 space-y-2.5 flex flex-col justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 pb-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                              hit.sourceType === 'autorag'
+                                ? 'bg-teal-50 border-teal-400 text-teal-900'
+                                : 'bg-navy-900 border-navy-900 text-white'
+                            }`}
+                          >
+                            {hit.sourceType === 'autorag' ? 'AutoRAG 원문' : '공식 PDF 원문'}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-xs font-extrabold text-navy-900 tabular-nums">
+                            {hit.shortTitle} · {hit.page}/{hit.totalPages}쪽
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[11px] font-extrabold text-amber-950 tabular-nums">
+                          {typeof hit.jevScore === 'number'
+                            ? `JEV 근거 ${Math.round(hit.jevScore * 100)}%`
+                            : `원문 일치 ${Math.round(hit.score * 100)}%`}
+                        </span>
+                      </div>
+
+                      <div className="text-xs font-extrabold text-busan-700 break-keep">
+                        [{hit.sectionHint}]
+                      </div>
+
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs text-slate-800 korean-prose whitespace-pre-line max-h-40 overflow-y-auto">
+                        {highlightVerbatimSegments(hit.excerpt, hit.matchedTerms).map(
+                          (seg, sIdx) =>
+                            seg.highlighted ? (
+                              <mark
+                                key={sIdx}
+                                className="bg-amber-200/80 text-slate-950 px-0.5 rounded font-bold"
+                              >
+                                {seg.text}
+                              </mark>
+                            ) : (
+                              <React.Fragment key={sIdx}>{seg.text}</React.Fragment>
+                            )
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-600 truncate">
+                        {hit.docTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openVerbatimHit(hit)}
+                        className="rl-press shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-extrabold bg-teal-700 hover:bg-teal-800 text-white shadow-sm"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        원문 그대로 보기 ({hit.page}쪽)
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {prioritizeExtended && renderExtendedSection()}
 
           {/* Evidence Cards */}
@@ -1195,6 +1672,14 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFocusMatchIdx(idx)}
+                      className="rl-press inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 hover:border-teal-600 text-teal-800 rounded"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      크게 읽기
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1248,6 +1733,238 @@ export const InquiryAssistant: React.FC<InquiryAssistantProps> = ({
         </div>
         );
       })()}
+
+      {result && focusMatchIdx !== null && result.matches[focusMatchIdx] && (() => {
+        const focusMatch = result.matches[focusMatchIdx];
+        const card = focusMatch.card;
+        return (
+          <FocusDetailSheet
+            open={true}
+            onClose={() => setFocusMatchIdx(null)}
+            itemKey={card.id}
+            title={card.title}
+            subtitle={`근거 출처: ${card.pdfRef}`}
+            currentIndex={focusMatchIdx}
+            totalCount={result.matches.length}
+            onPrev={focusMatchIdx > 0 ? () => setFocusMatchIdx(focusMatchIdx - 1) : undefined}
+            onNext={
+              focusMatchIdx < result.matches.length - 1
+                ? () => setFocusMatchIdx(focusMatchIdx + 1)
+                : undefined
+            }
+            prevLabel="이전 근거"
+            nextLabel="다음 근거"
+            badge={
+              <>
+                <span className="px-2.5 py-0.5 rounded-full bg-navy-900 text-white text-xs font-bold tabular-nums">
+                  일치도 {Math.round(focusMatch.score * 100)}%
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-300 text-busan-700 text-xs font-bold">
+                  {card.category}
+                </span>
+              </>
+            }
+            footerActions={
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleCopyReply(card.title, card.pdfRef, card.directAnswer, card.followUpChecks)
+                  }
+                  className="rl-press inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold bg-white border border-slate-300 text-navy-900 rounded-full hover:bg-slate-50"
+                >
+                  <ClipboardCopy className="w-4 h-4" />
+                  응대 문안 복사
+                </button>
+                {card.relatedTab && TAB_LABELS[card.relatedTab] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusMatchIdx(null);
+                      onNavigateTab(card.relatedTab!);
+                    }}
+                    className="rl-press inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold bg-navy-900 text-white rounded-full hover:bg-navy-800"
+                  >
+                    {TAB_LABELS[card.relatedTab]} 열기
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </>
+            }
+          >
+            <div className="max-w-[66ch] space-y-5">
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 font-bold text-navy-900 korean-prose whitespace-pre-line">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-busan-700 mb-1">
+                  즉시 응대 핵심
+                </div>
+                {card.directAnswer}
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 korean-prose whitespace-pre-line text-slate-800">
+                <div className="text-xs font-extrabold text-navy-900 mb-1.5">PDF 원문 근거</div>
+                {card.verbatimBasis}
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <h4 className="font-extrabold text-navy-900">상대방에게 되물을 추가 확인사항</h4>
+                <ul className="space-y-2">
+                  {card.followUpChecks.map((chk, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 korean-prose"
+                    >
+                      <span className="font-extrabold text-busan-700 tabular-nums shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <span>{chk}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </FocusDetailSheet>
+        );
+      })()}
+      {verbatimViewer && (
+        <FocusDetailSheet
+          open={true}
+          onClose={() => setVerbatimViewer(null)}
+          itemKey={`${verbatimViewer.docId}_p${verbatimViewer.page}`}
+          title={verbatimViewer.docTitle}
+          subtitle={`${verbatimViewer.sectionHint} · ${verbatimViewer.page}쪽 / 전체 ${verbatimViewer.totalPages}쪽`}
+          currentIndex={verbatimViewer.page - 1}
+          totalCount={verbatimViewer.totalPages}
+          onPrev={
+            verbatimViewer.page > 1
+              ? () =>
+                  void handleLoadVerbatimPage(
+                    verbatimViewer.sourceType,
+                    verbatimViewer.docId,
+                    verbatimViewer.page - 1,
+                    verbatimViewer.highlightTerms
+                  )
+              : undefined
+          }
+          onNext={
+            verbatimViewer.page < verbatimViewer.totalPages
+              ? () =>
+                  void handleLoadVerbatimPage(
+                    verbatimViewer.sourceType,
+                    verbatimViewer.docId,
+                    verbatimViewer.page + 1,
+                    verbatimViewer.highlightTerms
+                  )
+              : undefined
+          }
+          prevLabel="이전 쪽"
+          nextLabel="다음 쪽"
+          badge={
+            <>
+              <span className="px-2.5 py-0.5 rounded-full bg-navy-900 text-white text-xs font-bold">
+                {verbatimViewer.sourceType === 'autorag' ? 'AutoRAG 원문' : '내장 공식 PDF'}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-teal-600/15 text-teal-800 border border-teal-500/30 text-xs font-extrabold tabular-nums">
+                {verbatimViewer.shortTitle} p.{verbatimViewer.page}
+              </span>
+            </>
+          }
+          footerActions={
+            <div className="flex flex-wrap items-center gap-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const parsed = Math.max(
+                    1,
+                    Math.min(verbatimViewer.totalPages, Math.round(Number(jumpPageInput) || 1))
+                  );
+                  void handleLoadVerbatimPage(
+                    verbatimViewer.sourceType,
+                    verbatimViewer.docId,
+                    parsed,
+                    verbatimViewer.highlightTerms
+                  );
+                }}
+                className="inline-flex items-center gap-1.5"
+              >
+                <span className="text-xs font-bold text-slate-600">쪽 이동:</span>
+                <input
+                  type="number"
+                  aria-label="이동할 PDF 쪽 번호"
+                  min={1}
+                  max={verbatimViewer.totalPages}
+                  value={jumpPageInput}
+                  onChange={(e) => setJumpPageInput(e.target.value)}
+                  className="w-16 px-2 py-1 text-xs font-bold text-center border border-slate-300 rounded-lg tabular-nums"
+                />
+                <button
+                  type="submit"
+                  className="rl-press px-2.5 py-1 text-xs font-bold bg-white border border-slate-300 rounded-full hover:bg-slate-50 text-navy-900"
+                >
+                  이동
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => {
+                  void copyToClipboard(
+                    `[${verbatimViewer.docTitle} ${verbatimViewer.page}쪽]\n${verbatimViewer.text}`
+                  ).then((ok) =>
+                    onNotify(
+                      ok ? 'success' : 'error',
+                      ok ? `${verbatimViewer.page}쪽 원문 전체를 복사했습니다.` : '복사에 실패했습니다.'
+                    )
+                  );
+                }}
+                className="rl-press inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-full text-navy-900 hover:bg-slate-50"
+              >
+                <ClipboardCopy className="w-3.5 h-3.5" />
+                이 쪽 원문 복사
+              </button>
+            </div>
+          }
+        >
+          {verbatimViewer.loading ? (
+            <div className="py-12 flex items-center justify-center gap-2 text-slate-600 font-bold">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              원문 페이지를 불러오는 중입니다...
+            </div>
+          ) : (
+            <div className="max-w-[68ch] space-y-4">
+              {verbatimViewer.highlightTerms.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                  <span className="font-bold text-navy-900">강조 키워드:</span>
+                  {verbatimViewer.highlightTerms.slice(0, 8).map((tm) => (
+                    <span
+                      key={tm}
+                      className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-950 font-bold"
+                    >
+                      {tm}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 sm:p-6 reader-prose whitespace-pre-line font-normal">
+                {highlightVerbatimSegments(
+                  verbatimViewer.text,
+                  verbatimViewer.highlightTerms
+                ).map((seg, idx) =>
+                  seg.highlighted ? (
+                    <mark
+                      key={idx}
+                      className="bg-amber-200/85 text-slate-950 px-1 py-0.5 rounded font-bold"
+                    >
+                      {seg.text}
+                    </mark>
+                  ) : (
+                    <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+        </FocusDetailSheet>
+      )}
     </div>
   );
 };

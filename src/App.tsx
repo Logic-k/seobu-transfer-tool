@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Layout } from './components/Layout';
 import { SupervisorDashboard } from './components/SupervisorDashboard';
 import { RegulationLookup } from './components/RegulationLookup';
+import { BonusAutoCalculator } from './components/BonusAutoCalculator';
 import { AnonymousCalculator } from './components/AnonymousCalculator';
 import { DocumentAuditor } from './components/DocumentAuditor';
 import { FormsAndNeisGuide } from './components/FormsAndNeisGuide';
@@ -10,10 +11,12 @@ import { LocalAiPanel } from './components/LocalAiPanel';
 import { InquiryAssistant } from './components/InquiryAssistant';
 import { AssistantWorkbook } from './components/AssistantWorkbook';
 import { LawAndPersonalVault } from './components/LawAndPersonalVault';
+import { HomeDroidSyncModal } from './components/HomeDroidSyncModal';
 import { ConfirmDialogState, ConfirmModal, ToastStack } from './components/ToastBar';
 import { ELEMENTARY_SCHOOLS } from './data/schools';
 import {
   EducationOffice,
+  HomeDroidSyncConfig,
   JevConfig,
   LocalAiConfig,
   SchoolReviewRecord,
@@ -25,11 +28,27 @@ import {
 } from './types/transfer';
 import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
 import { loadJevConfig, saveJevConfig } from './utils/jevClient';
+import {
+  clearHomeDroidAuth,
+  detectPiiInReviewRecord,
+  loadHomeDroidSyncConfig,
+  loginHomeDroid,
+  mergeReviewRecords,
+  pullHomeDroidReviews,
+  pushHomeDroidReviews,
+  saveHomeDroidSyncConfig,
+} from './utils/homedroidSync';
 import { getLocalDateString, sanitizeReviewRecords } from './utils/recordValidator';
+
+function getLocalTimestampString(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${getLocalDateString(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
 
 const STORAGE_KEY = 'seobu_transfer_review_records_v2';
 const SCALE_STORAGE_KEY = 'seobu_text_scale_v1';
-const THEME_STORAGE_KEY = 'seobu_ui_theme_v1';
+const THEME_STORAGE_KEY = 'seobu_transfer_ui_theme_v2';
+const WARM_FILTER_STORAGE_KEY = 'seobu_transfer_warm_filter_v1';
 
 function createSampleRecordsForOffice(office: EducationOffice): Record<string, SchoolReviewRecord> {
   const map: Record<string, SchoolReviewRecord> = {};
@@ -98,18 +117,29 @@ export function App() {
   const [uiTheme, setUiTheme] = useState<UiTheme>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark' || saved === 'classic' || saved === 'renderloop') {
+      if (saved === 'paper' || saved === 'renderloop' || saved === 'dark' || saved === 'classic') {
         return saved;
       }
-      return 'renderloop';
+      return 'paper';
     } catch {
-      return 'renderloop';
+      return 'paper';
+    }
+  });
+  const [warmFilter, setWarmFilter] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(WARM_FILTER_STORAGE_KEY) === 'on';
+    } catch {
+      return false;
     }
   });
   const [focusedSchoolId, setFocusedSchoolId] = useState<string | null>(null);
 
   const [localAiConfig, setLocalAiConfig] = useState<LocalAiConfig>(loadLocalAiConfig);
   const [jevConfig, setJevConfig] = useState<JevConfig>(loadJevConfig);
+  const [syncConfig, setSyncConfig] = useState<HomeDroidSyncConfig>(loadHomeDroidSyncConfig);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncError, setSyncError] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
 
@@ -135,6 +165,15 @@ export function App() {
       // ignore
     }
   }, [uiTheme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-warm-filter', warmFilter ? 'on' : 'off');
+    try {
+      localStorage.setItem(WARM_FILTER_STORAGE_KEY, warmFilter ? 'on' : 'off');
+    } catch {
+      // ignore
+    }
+  }, [warmFilter]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -199,7 +238,11 @@ export function App() {
     return {};
   });
 
+  const reviewRecordsRef = useRef<Record<string, SchoolReviewRecord>>(reviewRecords);
+  const pendingPushTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
   useEffect(() => {
+    reviewRecordsRef.current = reviewRecords;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(reviewRecords));
     } catch {
@@ -207,42 +250,234 @@ export function App() {
     }
   }, [reviewRecords]);
 
+  const pullAndMergeSync = useCallback(
+    async (cfg: HomeDroidSyncConfig, silent = false) => {
+      if (!cfg.authToken) return;
+      const remote = await pullHomeDroidReviews(cfg.baseUrl, cfg.authToken);
+      const { merged, updatedFromRemoteCount } = mergeReviewRecords(
+        reviewRecordsRef.current,
+        remote
+      );
+      if (updatedFromRemoteCount > 0) {
+        setReviewRecords(merged);
+      }
+      const nextCfg: HomeDroidSyncConfig = {
+        ...cfg,
+        lastSyncAt: getLocalTimestampString(),
+      };
+      setSyncConfig(nextCfg);
+      saveHomeDroidSyncConfig(nextCfg);
+      setSyncError('');
+      if (!silent) {
+        notify(
+          'success',
+          updatedFromRemoteCount > 0
+            ? `HomeDroid 서버에서 ${updatedFromRemoteCount}교 변경사항을 반영했습니다.`
+            : 'HomeDroid 서버와 최신 상태로 일치합니다.'
+        );
+      }
+    },
+    [notify]
+  );
+
+  const handleTwoWaySync = useCallback(
+    async (cfgOverride?: HomeDroidSyncConfig, silent = false) => {
+      const cfg = cfgOverride ?? syncConfig;
+      if (!cfg.authToken) return;
+      setSyncBusy(true);
+      setSyncError('');
+      try {
+        const remote = await pullHomeDroidReviews(cfg.baseUrl, cfg.authToken);
+        const { merged, updatedFromRemoteCount } = mergeReviewRecords(
+          reviewRecordsRef.current,
+          remote
+        );
+        if (updatedFromRemoteCount > 0) {
+          setReviewRecords(merged);
+        }
+        const toPush = Object.values(merged).filter(
+          (r) =>
+            r.status !== '미제출' ||
+            r.applicantCount > 0 ||
+            r.errorCount > 0 ||
+            r.warningCount > 0 ||
+            Boolean(r.memo.trim()) ||
+            Boolean(r.supplementReason.trim()) ||
+            Object.values(r.checklist ?? {}).some(Boolean)
+        );
+        const pushRes =
+          toPush.length > 0
+            ? await pushHomeDroidReviews(cfg.baseUrl, cfg.authToken, toPush)
+            : { syncedCount: 0, skippedByRoleCount: 0, rejectedPiiCount: 0, serverTime: '' };
+
+        const nextCfg: HomeDroidSyncConfig = {
+          ...cfg,
+          lastSyncAt: getLocalTimestampString(),
+        };
+        setSyncConfig(nextCfg);
+        saveHomeDroidSyncConfig(nextCfg);
+
+        if (!silent) {
+          const notes = [
+            `반영 ${updatedFromRemoteCount}교`,
+            `전송 ${pushRes.syncedCount}교`,
+            pushRes.skippedByRoleCount > 0 ? `장학사 확정 보호 ${pushRes.skippedByRoleCount}교` : '',
+            pushRes.rejectedPiiCount > 0 ? `개인정보 차단 ${pushRes.rejectedPiiCount}교` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          notify('success', `HomeDroid 양방향 동기화 완료 (${notes})`);
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '동기화 오류';
+        setSyncError(msg);
+        if (!silent) notify('error', `동기화 실패: ${msg}`);
+      } finally {
+        setSyncBusy(false);
+      }
+    },
+    [notify, syncConfig]
+  );
+
+  const handlePushOnlySync = useCallback(async () => {
+    if (!syncConfig.authToken) return;
+    setSyncBusy(true);
+    setSyncError('');
+    try {
+      const recordsList = Object.values(reviewRecordsRef.current);
+      const res = await pushHomeDroidReviews(syncConfig.baseUrl, syncConfig.authToken, recordsList);
+      const nextCfg: HomeDroidSyncConfig = {
+        ...syncConfig,
+        lastSyncAt: getLocalTimestampString(),
+      };
+      setSyncConfig(nextCfg);
+      saveHomeDroidSyncConfig(nextCfg);
+      notify(
+        'success',
+        `내 PC → HomeDroid 서버 업로드 완료 (전송 ${res.syncedCount}교${
+          res.skippedByRoleCount > 0 ? `, 장학사 확정 보호 ${res.skippedByRoleCount}교` : ''
+        }${res.rejectedPiiCount > 0 ? `, 개인정보 차단 ${res.rejectedPiiCount}교` : ''})`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '업로드 오류';
+      setSyncError(msg);
+      notify('error', `업로드 실패: ${msg}`);
+    } finally {
+      setSyncBusy(false);
+    }
+  }, [notify, syncConfig]);
+
+  const handleLoginSync = async (baseUrl: string, email: string, password: string) => {
+    setSyncBusy(true);
+    setSyncError('');
+    try {
+      const res = await loginHomeDroid(baseUrl, email, password);
+      const nextCfg: HomeDroidSyncConfig = {
+        ...syncConfig,
+        baseUrl: baseUrl.trim().replace(/\/+$/, ''),
+        authToken: res.token,
+        userEmail: res.email,
+        userRole: res.role,
+        displayName: res.displayName,
+      };
+      setSyncConfig(nextCfg);
+      saveHomeDroidSyncConfig(nextCfg);
+      setUserMode(res.role);
+      await handleTwoWaySync(nextCfg, false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '로그인 실패';
+      setSyncError(msg);
+      notify('error', msg);
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleLogoutSync = () => {
+    const next = clearHomeDroidAuth(syncConfig);
+    setSyncConfig(next);
+    setSyncError('');
+    notify('info', 'HomeDroid 동기화 연결을 해제했습니다.');
+  };
+
+  useEffect(() => {
+    if (!syncConfig.authToken || !syncConfig.autoSync) return;
+    const id = setInterval(() => {
+      void pullAndMergeSync(syncConfig, true).catch((err) => {
+        setSyncError(err instanceof Error ? err.message : '자동 동기화 연결 확인 필요');
+      });
+    }, 15000);
+    return () => clearInterval(id);
+  }, [syncConfig, pullAndMergeSync]);
+
   const handleUpdateRecord = (schoolId: string, patch: Partial<SchoolReviewRecord>) => {
     const school = ELEMENTARY_SCHOOLS.find((s) => s.id === schoolId);
     if (!school) return;
-    setReviewRecords((prev) => {
-      const existing: SchoolReviewRecord = prev[schoolId] ?? {
-        schoolId: school.id,
-        schoolName: school.name,
-        office: school.office,
-        grade: school.grade,
-        zone: school.zone,
-        status: '미제출',
-        applicantCount: 0,
-        errorCount: 0,
-        warningCount: 0,
-        checklist: {
-          form1_official: false,
-          form1_1_roster: false,
-          form1_2_rank: false,
-          form1_3_bonus: false,
-          form1_4_5_plan: false,
-          form8_cover: false,
-          neis_submitted: false,
-        },
-        memo: '',
-        supplementReason: '',
-        updatedAt: '-',
-      };
-      return {
-        ...prev,
-        [schoolId]: {
-          ...existing,
-          ...patch,
-          updatedAt: getLocalDateString(),
-        },
-      };
-    });
+    const existing: SchoolReviewRecord = reviewRecordsRef.current[schoolId] ?? {
+      schoolId: school.id,
+      schoolName: school.name,
+      office: school.office,
+      grade: school.grade,
+      zone: school.zone,
+      status: '미제출',
+      applicantCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      checklist: {
+        form1_official: false,
+        form1_1_roster: false,
+        form1_2_rank: false,
+        form1_3_bonus: false,
+        form1_4_5_plan: false,
+        form8_cover: false,
+        neis_submitted: false,
+      },
+      memo: '',
+      supplementReason: '',
+      updatedAt: '-',
+    };
+    const updatedRec: SchoolReviewRecord = {
+      ...existing,
+      ...patch,
+      updatedAt: getLocalTimestampString(),
+      updatedBy: syncConfig.displayName || (userMode === 'supervisor' ? '장학사' : '실무사'),
+      updatedRole: syncConfig.userRole || userMode,
+    };
+
+    setReviewRecords((prev) => ({
+      ...prev,
+      [schoolId]: updatedRec,
+    }));
+
+    if (syncConfig.authToken && syncConfig.autoSync) {
+      if (pendingPushTimersRef.current[schoolId]) {
+        clearTimeout(pendingPushTimersRef.current[schoolId]);
+      }
+      pendingPushTimersRef.current[schoolId] = setTimeout(() => {
+        delete pendingPushTimersRef.current[schoolId];
+        const pii = detectPiiInReviewRecord(updatedRec);
+        if (pii.length > 0) {
+          notify(
+            'error',
+            `[${updatedRec.schoolName}] 개인정보(${pii.join(', ')})가 감지되어 HomeDroid 서버 전송을 차단했습니다.`
+          );
+          return;
+        }
+        void pushHomeDroidReviews(syncConfig.baseUrl, syncConfig.authToken, [updatedRec])
+          .then((res) => {
+            if (res.skippedByRoleCount > 0) {
+              notify('info', `[${updatedRec.schoolName}] 장학사 검토완료 확정 건은 서버에서 보호됩니다.`);
+            }
+            const nextCfg = { ...syncConfig, lastSyncAt: getLocalTimestampString() };
+            setSyncConfig(nextCfg);
+            saveHomeDroidSyncConfig(nextCfg);
+            setSyncError('');
+          })
+          .catch((err) => {
+            setSyncError(err instanceof Error ? err.message : '자동 업로드 오류');
+          });
+      }, 900);
+    }
   };
 
   const handleLoadSampleForOffice = (office: EducationOffice) => {
@@ -305,11 +540,21 @@ export function App() {
         onChangeTextScale={setTextScale}
         uiTheme={uiTheme}
         onChangeUiTheme={setUiTheme}
+        warmFilter={warmFilter}
+        onToggleWarmFilter={() => setWarmFilter((v) => !v)}
         onSelectSchool={(schoolId) => {
           setFocusedSchoolId(schoolId);
           setActiveTab('dashboard');
         }}
         localAiConfig={localAiConfig}
+        syncConnected={Boolean(syncConfig.authToken)}
+        syncBusy={syncBusy}
+        syncStatusLabel={
+          syncConfig.authToken
+            ? `동기화 ON·${syncConfig.userRole === 'supervisor' ? '장학사' : '실무사'}`
+            : '홈서버 동기화'
+        }
+        onOpenSyncModal={() => setSyncModalOpen(true)}
         onToggleLocalAi={() => {
           if (!localAiConfig.enabled) {
             const next = { ...localAiConfig, enabled: true };
@@ -348,7 +593,13 @@ export function App() {
           />
         )}
         {activeTab === 'regulations' && <RegulationLookup office={selectedOffice} />}
-        {activeTab === 'calculator' && <AnonymousCalculator office={selectedOffice} />}
+        {activeTab === 'bonusCalc' && <BonusAutoCalculator onNotify={notify} />}
+        {activeTab === 'calculator' && (
+          <AnonymousCalculator
+            office={selectedOffice}
+            onOpenBonusCalc={() => setActiveTab('bonusCalc')}
+          />
+        )}
         {activeTab === 'auditor' && (
           <DocumentAuditor
             office={selectedOffice}
@@ -381,6 +632,35 @@ export function App() {
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
       <ConfirmModal state={confirmState} onClose={() => setConfirmState(null)} />
+      <HomeDroidSyncModal
+        open={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        config={syncConfig}
+        busy={syncBusy}
+        lastError={syncError}
+        onLogin={handleLoginSync}
+        onLogout={handleLogoutSync}
+        onSyncTwoWay={() => handleTwoWaySync(undefined, false)}
+        onPullOnly={async () => {
+          setSyncBusy(true);
+          try {
+            await pullAndMergeSync(syncConfig, false);
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '가져오기 실패';
+            setSyncError(msg);
+            notify('error', msg);
+          } finally {
+            setSyncBusy(false);
+          }
+        }}
+        onPushOnly={handlePushOnlySync}
+        onToggleAutoSync={(enabled) => {
+          const next = { ...syncConfig, autoSync: enabled };
+          setSyncConfig(next);
+          saveHomeDroidSyncConfig(next);
+        }}
+      />
+      {warmFilter && <div aria-hidden="true" className="eye-warm-veil no-print" />}
     </>
   );
 }

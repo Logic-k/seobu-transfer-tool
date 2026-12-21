@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, Info, Search, X } from 'lucide-react';
+import { BookOpen, Check, Info, Maximize2, Search, X } from 'lucide-react';
+import { FocusDetailSheet } from './FocusDetailSheet';
 import {
   ANNEX1_PRINCIPAL_SCHOOLS,
   ANNEX2_VICE_PRINCIPAL_SCHOOLS,
@@ -58,6 +59,7 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
 
   const [highlightTotal, setHighlightTotal] = useState<number>(14);
   const [highlightRank, setHighlightRank] = useState<number>(1);
+  const [focusArticleIdx, setFocusArticleIdx] = useState<number | null>(null);
 
   useEffect(() => {
     setSchoolOfficeFilter(office);
@@ -85,6 +87,18 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
       );
     });
   }, [query, roleFilter, only2027]);
+
+  useEffect(() => {
+    if (focusArticleIdx === null) return;
+    if (filteredArticles.length === 0) {
+      setFocusArticleIdx(null);
+    } else if (focusArticleIdx >= filteredArticles.length) {
+      setFocusArticleIdx(filteredArticles.length - 1);
+    }
+  }, [filteredArticles.length, focusArticleIdx]);
+
+  const focusArticle =
+    focusArticleIdx !== null ? filteredArticles[focusArticleIdx] ?? null : null;
 
   const filteredElemSchools = useMemo(() => {
     const q = schoolQuery.trim();
@@ -186,10 +200,19 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
               />
               2027 개정·신설만 보기
             </label>
+            <button
+              type="button"
+              disabled={filteredArticles.length === 0}
+              onClick={() => setFocusArticleIdx(0)}
+              className="rl-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-teal-700 hover:bg-teal-800 text-white shadow-sm disabled:opacity-45 no-print"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              조문 하나씩 자세히 읽기
+            </button>
           </div>
 
           <div className="space-y-3.5">
-            {filteredArticles.map((art) => (
+            {filteredArticles.map((art, artIdx) => (
               <div
                 key={art.id}
                 className={`glass-card glass-card-hover rounded-3xl p-5 sm:p-6 space-y-3 min-w-0 ${
@@ -206,11 +229,21 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
                       {art.pdfRef}
                     </span>
                   </div>
-                  {art.is2027Amended && (
-                    <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900 text-[11px] font-bold">
-                      2027 개정·신설
-                    </span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {art.is2027Amended && (
+                      <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-400 text-amber-900 text-[11px] font-bold">
+                        2027 개정·신설
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setFocusArticleIdx(artIdx)}
+                      className="rl-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-white border border-slate-300 text-teal-800 hover:border-teal-600 no-print"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      크게 읽기
+                    </button>
+                  </div>
                 </div>
                 <h3 className="text-base font-extrabold text-navy-900 flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-busan-600 shrink-0" />
@@ -725,6 +758,73 @@ export const RegulationLookup: React.FC<RegulationLookupProps> = ({ office }) =>
             </div>
           </div>
         </div>
+      )}
+      {focusArticle && focusArticleIdx !== null && (
+        <FocusDetailSheet
+          open={true}
+          onClose={() => setFocusArticleIdx(null)}
+          itemKey={focusArticle.id}
+          title={focusArticle.title}
+          subtitle={`${focusArticle.source} · ${focusArticle.pdfRef}`}
+          currentIndex={focusArticleIdx}
+          totalCount={filteredArticles.length}
+          onPrev={focusArticleIdx > 0 ? () => setFocusArticleIdx(focusArticleIdx - 1) : undefined}
+          onNext={
+            focusArticleIdx < filteredArticles.length - 1
+              ? () => setFocusArticleIdx(focusArticleIdx + 1)
+              : undefined
+          }
+          prevLabel="이전 조문"
+          nextLabel="다음 조문"
+          badge={
+            <>
+              <span className="px-2.5 py-0.5 rounded-full bg-navy-900 text-white text-xs font-bold">
+                {focusArticle.articleNo}
+              </span>
+              {focusArticle.is2027Amended && (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-amber-900 text-xs font-bold">
+                  2027 개정·신설
+                </span>
+              )}
+            </>
+          }
+        >
+          <div className="max-w-[66ch] space-y-5">
+            {focusArticle.amendmentNote && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 font-bold text-amber-950 korean-prose">
+                [신구대비 핵심] {focusArticle.amendmentNote}
+              </div>
+            )}
+
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 font-bold text-busan-700 korean-prose whitespace-pre-line">
+              <div className="text-xs font-extrabold uppercase tracking-wide mb-1 opacity-85">
+                핵심 요약
+              </div>
+              {focusArticle.summary}
+            </div>
+
+            <div className="reader-prose whitespace-pre-line">
+              {focusArticle.content}
+            </div>
+
+            <div className="pt-3 border-t border-slate-200 space-y-2.5">
+              <h4 className="font-extrabold text-navy-900">핵심 기준 체크포인트</h4>
+              <ul className="space-y-2">
+                {focusArticle.keyRules.map((rule, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 korean-prose"
+                  >
+                    <span className="font-extrabold text-navy-900 tabular-nums shrink-0">
+                      {idx + 1}.
+                    </span>
+                    <span>{rule}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </FocusDetailSheet>
       )}
     </div>
   );

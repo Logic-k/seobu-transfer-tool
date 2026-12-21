@@ -1,0 +1,24 @@
+# Marker-Inc-Korea AutoRAG Evaluation & Pipeline Configuration
+# docs 폴더 또는 data/official_corpus.jsonl을 기반으로
+# 최적의 원문 청킹/검색 조합(BM25 + Dense Hybrid)을 자동 벤치마크할 때 사용합니다.
+node_lines:
+  - node_line_name: retrieve_node_line
+    modules:
+      - node_type: retrieval
+        strategy:
+          metrics: [retrieval_f1, retrieval_recall, retrieval_precision]
+        top_k: 5
+        modules:
+          - module_type: bm25
+            bm25_tokenizer: [space, ko_kiwi]
+          - module_type: vectordb
+            vectordb: default
+          - module_type: hybrid_rrf
+            target_modules: ('bm25', 'vectordb')
+            rrf_k: [60]
+      - node_type: passage_reranker
+        strategy:
+          metrics: [retrieval_f1, retrieval_recall, retrieval_precision]
+        modules:
+          - module_type: pass_reranker
+          - module_type: tart

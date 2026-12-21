@@ -29,6 +29,9 @@ import {
   TransferScope,
 } from '../types/transfer';
 import {
+  calculateTransferBonusPoints,
+} from '../utils/bonusAutoCalculator';
+import {
   calculateEvalAverage,
   calculateGradePoint,
   calculateNonHomeroomEvalPoint,
@@ -41,6 +44,7 @@ import {
 
 interface AnonymousCalculatorProps {
   office: EducationOffice;
+  onOpenBonusCalc?: () => void;
 }
 
 type CalcTab = 'score' | 'firstTiming' | 'interDistrict';
@@ -130,7 +134,7 @@ function buildSchoolOptionsForRole(role: TeacherRole): { annexTitle: string; opt
   };
 }
 
-export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office }) => {
+export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office, onOpenBonusCalc }) => {
   const [tab, setTab] = useState<CalcTab>('score');
 
   const [anonCode, setAnonCode] = useState('대상#01');
@@ -236,8 +240,19 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
     [role, bonusItems, scope, gradeResult.appliedGrade, totalCareerYears, ageAsOf20270301]
   );
 
+  const bonusAuto = useMemo(
+    () =>
+      calculateTransferBonusPoints(role, bonusItems, {
+        scope,
+        schoolGrade: gradeResult.appliedGrade,
+        totalCareerYears,
+        ageAsOf20270301,
+      }),
+    [role, bonusItems, scope, gradeResult.appliedGrade, totalCareerYears, ageAsOf20270301]
+  );
+
   const totalTransferPoint = roundTo3(
-    gradeResult.score + rankPointInfo.score + bonusCheck.totalScore
+    gradeResult.score + rankPointInfo.score + bonusAuto.finalScore
   );
 
   // Tab 2: First Transfer Timing
@@ -768,18 +783,18 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 </div>
                 <div className="bg-navy-800 border border-navy-700 p-2.5 rounded min-w-0">
                   <div className="text-slate-300 flex flex-wrap items-center justify-between gap-1">
-                    <span>가산점 합계</span>
-                    {bonusCheck.issues.some((i) => i.severity === 'error') && (
-                      <span className="px-1.5 py-0.5 text-[10px] rounded bg-rose-700 text-white font-bold">
-                        정정필요
+                    <span>가산점 (자동정산)</span>
+                    {bonusAuto.rawTotal !== bonusAuto.finalScore && (
+                      <span className="px-1.5 py-0.5 text-[10px] rounded bg-amber-600 text-white font-bold">
+                        조정반영
                       </span>
                     )}
                   </div>
                   <div className="text-base font-bold mt-0.5 tabular-nums flex flex-wrap items-center gap-1.5">
-                    <span>{bonusCheck.totalScore}</span>
-                    {bonusCheck.issues.length > 0 && (
-                      <span className="text-[11px] font-medium text-amber-300">
-                        (진단 {bonusCheck.issues.length}건)
+                    <span>{bonusAuto.finalScore.toFixed(3)}</span>
+                    {bonusAuto.rawTotal !== bonusAuto.finalScore && (
+                      <span className="text-[10px] font-medium text-amber-300">
+                        (원 {bonusAuto.rawTotal.toFixed(1)})
                       </span>
                     )}
                   </div>
@@ -789,6 +804,15 @@ export const AnonymousCalculator: React.FC<AnonymousCalculatorProps> = ({ office
                 <div>• 급지 근거: {selectedSchool.annexRef} · {selectedSchool.name}({selectedSchool.office})</div>
                 <div>• 급지 판정: {gradeResult.note}</div>
                 <div>• 순위 판정: {rankPointInfo.note}</div>
+                {onOpenBonusCalc && (
+                  <button
+                    type="button"
+                    onClick={onOpenBonusCalc}
+                    className="mt-2 w-full py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/50 text-teal-200 font-bold text-xs transition"
+                  >
+                    가산점 자동계산 · 매트릭스 원문 근거 자세히 보기 →
+                  </button>
+                )}
               </div>
             </div>
 

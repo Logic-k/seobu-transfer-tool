@@ -27,6 +27,7 @@ const TAB_ROUTES: { id: TabId; title: string; sub: string }[] = [
   { id: 'dashboard', title: '장학사 서류검토 현황판', sub: '관내 학교 접수·보완 관리 대시보드' },
   { id: 'qaAssistant', title: '교원·교장 문의 근거응대', sub: '2027 공식 PDF 통합검색 · 검색 저장함' },
   { id: 'regulations', title: '법령·기준·급지 조회', sub: '별표1~9 · 신구대비 · 가산점 중복표' },
+  { id: 'bonusCalc', title: '가산점 자동계산·근거', sub: '전보내신서 예외·중복 매트릭스·공식 PDF 원문 근거' },
   { id: 'calculator', title: '무기명 전보 시뮬레이터', sub: '사정점 · 최초정기전보 · 청간자격 판정' },
   { id: 'auditor', title: '서류 오류 자동검토기', sub: '엑셀/CSV 일괄검증 · 충원계획표 산식' },
   { id: 'forms', title: '서식·NEIS·일정 안내', sub: '서식 1~8-6 작성요령 · 전보 추진일정' },
