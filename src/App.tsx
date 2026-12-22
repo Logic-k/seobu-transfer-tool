@@ -27,6 +27,7 @@ import {
   UserMode,
 } from './types/transfer';
 import { loadLocalAiConfig, saveLocalAiConfig } from './utils/localAi';
+import { stopManagedLocalAi } from './utils/localAiSetup';
 import { loadJevConfig, saveJevConfig } from './utils/jevClient';
 import {
   clearHomeDroidAuth,
@@ -202,6 +203,10 @@ export function App() {
   const handleChangeLocalAiConfig = (next: LocalAiConfig) => {
     setLocalAiConfig(next);
     saveLocalAiConfig(next);
+    // 쓰지 않는 동안 메모리를 차지하지 않도록 앱이 켠 로컬 AI를 끈다.
+    if (!next.enabled || next.engine === 'cloud') {
+      void stopManagedLocalAi();
+    }
     if (!next.enabled && activeTab === 'localAi') {
       setActiveTab('dashboard');
     }
@@ -560,10 +565,10 @@ export function App() {
             const next = { ...localAiConfig, enabled: true };
             handleChangeLocalAiConfig(next);
             setActiveTab('localAi');
-            notify('info', '로컬 AI 보조 메뉴를 활성화했습니다. (127.0.0.1 로컬 모델 전용)');
+            notify('info', 'AI 보조 메뉴를 켰습니다. 쓸 수 있는 AI를 찾아 연결합니다.');
           } else if (activeTab === 'localAi') {
             handleChangeLocalAiConfig({ ...localAiConfig, enabled: false });
-            notify('info', '로컬 AI 보조 메뉴를 숨겼습니다.');
+            notify('info', 'AI 보조 메뉴를 숨겼습니다.');
           } else {
             setActiveTab('localAi');
           }
@@ -623,6 +628,7 @@ export function App() {
             config={localAiConfig}
             onChangeConfig={handleChangeLocalAiConfig}
             onNotify={notify}
+            onRequestConfirm={setConfirmState}
           />
         )}
       </Layout>

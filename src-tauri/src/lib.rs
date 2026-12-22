@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
+mod cloud_ai;
+mod local_runtime;
+
+use local_runtime::{OllamaTags, OpenAiModels, RuntimeState};
+
 fn validate_external_url(url: &str) -> Result<String, String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
@@ -546,33 +551,17 @@ fn open_downloads_folder(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Deserialize)]
-struct OllamaTagsResp {
-    models: Option<Vec<OllamaModel>>,
-}
-
-#[derive(Deserialize)]
-struct OllamaModel {
-    name: String,
-}
-
-#[derive(Deserialize)]
-struct OpenAiModelsResp {
-    data: Option<Vec<OpenAiModel>>,
-}
-
-#[derive(Deserialize)]
-struct OpenAiModel {
-    id: String,
-}
-
 #[tauri::command]
-async fn local_ai_list_models(provider: String, base_url: String) -> Result<Vec<String>, String> {
+async fn local_ai_list_models(
+    app: tauri::AppHandle,
+    provider: String,
+    base_url: String,
+) -> Result<Vec<String>, String> {
+    if provider == "managed" {
+        return Ok(local_runtime::installed_model_ids(&local_runtime::install_root(&app)?));
+    }
     let base = validate_localhost_url(&base_url)?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(|e| format!("HTTP 클라이언트 오류: {e}"))?;
+    let client = local_runtime::local_client(Duration::from_secs(8))?;
 
     if provider == "ollama" {
         let resp = client
@@ -583,17 +572,11 @@ async fn local_ai_list_models(provider: String, base_url: String) -> Result<Vec<
         if !resp.status().is_success() {
             return Err(format!("Ollama 응답 오류: HTTP {}", resp.status()));
         }
-        let parsed: OllamaTagsResp = resp
+        let parsed: OllamaTags = resp
             .json()
             .await
             .map_err(|e| format!("Ollama 응답 파싱 오류: {e}"))?;
-        let names = parsed
-            .models
-            .unwrap_or_default()
-            .into_iter()
-            .map(|m| m.name)
-            .collect();
-        Ok(names)
+        Ok(local_runtime::usable_ollama_models(parsed))
     } else {
         let resp = client
             .get(format!("{base}/v1/models"))
@@ -603,17 +586,11 @@ async fn local_ai_list_models(provider: String, base_url: String) -> Result<Vec<
         if !resp.status().is_success() {
             return Err(format!("서버 응답 오류: HTTP {}", resp.status()));
         }
-        let parsed: OpenAiModelsResp = resp
+        let parsed: OpenAiModels = resp
             .json()
             .await
             .map_err(|e| format!("모델 목록 파싱 오류: {e}"))?;
-        let names = parsed
-            .data
-            .unwrap_or_default()
-            .into_iter()
-            .map(|m| m.id)
-            .collect();
-        Ok(names)
+        Ok(local_runtime::usable_openai_models(parsed))
     }
 }
 
@@ -645,6 +622,8 @@ struct OpenAiChatReq<'a> {
     model: &'a str,
     messages: Vec<ChatMsg<'a>>,
     temperature: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -655,24 +634,37 @@ struct OpenAiChatResp {
 #[derive(Deserialize)]
 struct OpenAiChoice {
     message: Option<OllamaMsgContent>,
+    finish_reason: Option<String>,
 }
 
 #[tauri::command]
 async fn local_ai_chat(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, RuntimeState>,
     provider: String,
     base_url: String,
     model: String,
     system_prompt: String,
     user_prompt: String,
 ) -> Result<String, String> {
-    let base = validate_localhost_url(&base_url)?;
     if model.trim().is_empty() {
         return Err("사용할 로컬 AI 모델을 먼저 선택하세요.".to_string());
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(90))
-        .build()
-        .map_err(|e| format!("HTTP 클라이언트 오류: {e}"))?;
+    if provider == "ollama" && local_runtime::is_ollama_cloud_name(&model) {
+        return Err("이 모델은 Ollama 클라우드에서 실행되어 질문이 외부로 나갑니다. 로컬 모델을 골라 주세요.".to_string());
+    }
+    let managed = if provider == "managed" {
+        let root = local_runtime::install_root(&app)?;
+        Some(local_runtime::ensure_running(&state, &root, model.trim()).await?)
+    } else {
+        None
+    };
+    let base = match &managed {
+        Some(ep) => ep.base_url.clone(),
+        None => validate_localhost_url(&base_url)?,
+    };
+    // 그래픽카드 없는 PC는 규정 발췌를 읽고 답하는 데 몇 분이 걸릴 수 있다.
+    let client = local_runtime::local_client(Duration::from_secs(900))?;
 
     let msgs = vec![
         ChatMsg {
@@ -713,10 +705,13 @@ async fn local_ai_chat(
             model: model.trim(),
             messages: msgs,
             temperature: 0.2,
+            max_tokens: managed.as_ref().map(|_| 1200),
         };
-        let resp = client
-            .post(format!("{base}/v1/chat/completions"))
-            .json(&body)
+        let mut req = client.post(format!("{base}/v1/chat/completions")).json(&body);
+        if let Some(ep) = &managed {
+            req = req.bearer_auth(&ep.token);
+        }
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("로컬 AI 질의 실패: {e}"))?;
@@ -727,12 +722,17 @@ async fn local_ai_chat(
             .json()
             .await
             .map_err(|e| format!("응답 파싱 오류: {e}"))?;
-        let text = parsed
-            .choices
-            .and_then(|mut c| if c.is_empty() { None } else { Some(c.remove(0)) })
+        let choice = parsed.choices.and_then(|c| c.into_iter().next());
+        let cut = choice
+            .as_ref()
+            .is_some_and(|c| c.finish_reason.as_deref() == Some("length"));
+        let mut text = choice
             .and_then(|c| c.message)
             .and_then(|m| m.content)
             .unwrap_or_else(|| "(응답 내용이 비어 있습니다)".to_string());
+        if cut {
+            text.push_str("\n\n(답변이 길어 여기서 잘렸습니다)");
+        }
         Ok(text)
     }
 }
@@ -923,6 +923,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(RuntimeState::default())
         .invoke_handler(tauri::generate_handler![
             open_external_url,
             open_personal_url,
@@ -931,6 +933,20 @@ pub fn run() {
             open_downloads_folder,
             local_ai_list_models,
             local_ai_chat,
+            local_runtime::local_ai_status,
+            local_runtime::local_ai_detect,
+            local_runtime::local_ai_start_app,
+            local_runtime::local_ai_install,
+            local_runtime::local_ai_cancel_install,
+            local_runtime::local_ai_import_files,
+            local_runtime::local_ai_runtime_start,
+            local_runtime::local_ai_runtime_stop,
+            local_runtime::local_ai_uninstall,
+            cloud_ai::cloud_ai_save_key,
+            cloud_ai::cloud_ai_has_key,
+            cloud_ai::cloud_ai_delete_key,
+            cloud_ai::cloud_ai_list_models,
+            cloud_ai::cloud_ai_chat,
             typesafe_jev_decide,
             detect_local_jev_key,
             autorag_request,

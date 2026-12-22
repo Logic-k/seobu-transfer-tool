@@ -1,6 +1,6 @@
 [package]
 name = "seobu-transfer-tool"
-version = "1.0.8"
+version = "1.0.9"
 description = "2027학년도 부산 서부교육지원청 유·초등교원 전보업무 지원·검토 시스템"
 authors = ["Seobu Education Office Assistant"]
 edition = "2021"
@@ -21,6 +21,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tauri-plugin-dialog = "2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+sha2 = "0.11"
+keyring = "4"
+anthropic = { version = "0.4", default-features = false, features = ["rustls-no-provider"] }
+tokio = { version = "1", features = ["time", "net", "sync"] }
+getrandom = "0.4"
 
 [profile.release]
 panic = "abort"
@@ -28,3 +35,16 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[dev-dependencies]
+anthropic = { version = "0.4", default-features = false, features = ["test-util"] }
+
+# 2.7GB 모델 지문(SHA-256) 확인이 오래 걸리지 않게 이 부분만 속도 최적화
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3

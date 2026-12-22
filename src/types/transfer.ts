@@ -77,13 +77,27 @@ export type TextScale = 'normal' | 'large' | 'xlarge' | 'xxlarge';
 
 export type UiTheme = 'paper' | 'renderloop' | 'dark' | 'classic';
 
-export type LocalAiProvider = 'ollama' | 'openai_compatible';
+/** managed: 이 앱이 직접 설치하고 켜는 로컬 AI */
+export type LocalAiProvider = 'managed' | 'ollama' | 'openai_compatible';
+
+export type CloudAiProvider = 'anthropic' | 'openai' | 'gemini';
+
+export interface CloudAiConfig {
+  provider: CloudAiProvider;
+  /** 회사별로 고른 모델. API 키는 여기 저장하지 않는다. */
+  models: Partial<Record<CloudAiProvider, string>>;
+  /** 외부 전송 안내에 동의했는지 */
+  consented: boolean;
+}
 
 export interface LocalAiConfig {
   enabled: boolean;
+  /** 질문을 처리할 곳. 기본은 로컬 */
+  engine: 'local' | 'cloud';
   provider: LocalAiProvider;
   baseUrl: string;
   model: string;
+  cloud: CloudAiConfig;
 }
 
 export interface ToastMessage {

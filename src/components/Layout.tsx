@@ -82,7 +82,7 @@ const NAV_ITEMS: {
   { id: 'resources', label: '교육청 공개자료 허브', sub: '원클릭 다운로드·링크', icon: FolderDown },
   { id: 'assistantGuide', label: '실무사 업무가이드', sub: '개념·서류해부·할일·응대', icon: GraduationCap, isAssistantPriority: true },
   { id: 'lawVault', label: '법령·규약·내 자료실', sub: '법령·서부청·개인노트북', icon: Scale, isAssistantPriority: true },
-  { id: 'localAi', label: '로컬 AI 보조 (선택)', sub: '127.0.0.1 전용', icon: Bot },
+  { id: 'localAi', label: 'AI 보조 (선택)', sub: '로컬 AI · 클라우드 API', icon: Bot },
 ];
 
 const OFFICES: EducationOffice[] = ['서부', '남부', '북부', '동래', '해운대'];
@@ -617,16 +617,18 @@ export const Layout: React.FC<LayoutProps> = ({
               className={`rl-press inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 border ${
                 isModern ? 'rounded-full' : 'rounded'
               } ${
-                localAiConfig.enabled
+                localAiConfig.enabled && localAiConfig.engine === 'cloud'
+                  ? 'bg-amber-50 border-amber-400 text-amber-950 hover:bg-amber-100'
+                  : localAiConfig.enabled
                   ? isDark
                     ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
                     : 'bg-emerald-50 border-emerald-400 text-emerald-900 hover:bg-emerald-100'
                   : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
               }`}
-              title="선택 기능: PC 로컬 AI(127.0.0.1) 메뉴 표시 및 설정"
+              title="선택 기능: AI 보조 메뉴 표시 및 설정. '클라우드'로 표시되면 질문이 외부로 전송됩니다"
             >
               <Bot className="w-3.5 h-3.5" strokeWidth={1.75} />
-              로컬 AI: {localAiConfig.enabled ? 'ON' : 'OFF'}
+              AI: {!localAiConfig.enabled ? 'OFF' : localAiConfig.engine === 'cloud' ? '클라우드' : '로컬'}
             </button>
 
             <div

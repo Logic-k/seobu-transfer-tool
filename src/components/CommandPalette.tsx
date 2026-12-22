@@ -32,7 +32,7 @@ const TAB_ROUTES: { id: TabId; title: string; sub: string }[] = [
   { id: 'auditor', title: '서류 오류 자동검토기', sub: '엑셀/CSV 일괄검증 · 충원계획표 산식' },
   { id: 'forms', title: '서식·NEIS·일정 안내', sub: '서식 1~8-6 작성요령 · 전보 추진일정' },
   { id: 'resources', title: '교육청 공개자료 허브', sub: '부산시교육청 원클릭 다운로드·링크' },
-  { id: 'localAi', title: '로컬 AI 보조 (127.0.0.1)', sub: 'PC 로컬 LLM 연결 설정' },
+  { id: 'localAi', title: 'AI 보조', sub: '로컬 AI 찾기·설치·연결 · 클라우드 API(선택)' },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
